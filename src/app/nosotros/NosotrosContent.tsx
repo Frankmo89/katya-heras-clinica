@@ -32,8 +32,8 @@ const COPY = {
     cta:           "Reservar una sesión",
     ctaMaps:       "Cómo llegar",
     ctaWa:         "WhatsApp",
-    ariaMaps:      "Abrir Google Maps con la dirección de la clínica",
-    ariaWa:        "Escribir por WhatsApp para agendar",
+    ariaMaps:      "Cómo llegar: abrir Google Maps con la dirección de la clínica",
+    ariaWa:        "WhatsApp: escribir para agendar",
     locationAlt:   "Cómo llegar",
   },
   en: {
@@ -54,8 +54,8 @@ const COPY = {
     cta:           "Book a session",
     ctaMaps:       "Get directions",
     ctaWa:         "WhatsApp",
-    ariaMaps:      "Open Google Maps with the clinic address",
-    ariaWa:        "Message on WhatsApp to book",
+    ariaMaps:      "Get directions: open Google Maps with the clinic address",
+    ariaWa:        "WhatsApp: message us to book",
     locationAlt:   "How to get here",
   },
 };
