@@ -9,6 +9,7 @@ import { type BookingSettings, BOOKING_SETTINGS_DEFAULTS } from "@/lib/bookingSe
 import { supabase } from "@/lib/supabase";
 import { validateImageFile, ImageValidationError } from "@/lib/uploadImage";
 import { revalidatePublic } from "@/lib/revalidatePublic";
+import { regenerateDay, removeOpenSlotsInWindow, resyncDay } from "@/lib/slotSync";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -329,7 +330,14 @@ export default function ConfiguracionPage() {
             : "Error al añadir el bloqueo.",
       });
     } else {
-      showFeedback({ type: "success", message: "Horario bloqueado correctamente." });
+      // The nightly job skips blocked times but never deletes slots that
+      // are already open, so remove them here.
+      const removed = await removeOpenSlotsInWindow(newBsDate, newBsTime);
+      showFeedback(
+        removed.error
+          ? { type: "error", message: "Hora bloqueada, pero no se pudieron quitar sus horarios abiertos." }
+          : { type: "success", message: "Horario bloqueado correctamente." },
+      );
       setNewBsDate("");
       setNewBsReason("");
       fetchBlockedSlots();
@@ -337,11 +345,14 @@ export default function ConfiguracionPage() {
   };
 
   const deleteBlockedSlot = async (id: string) => {
+    const blockedDate = blockedSlotsList.find((s) => s.id === id)?.blocked_date;
     const { error } = await supabase.from("blocked_slots").delete().eq("id", id);
     if (error) {
       showFeedback({ type: "error", message: "Error al eliminar el bloqueo." });
     } else {
       setBlockedSlotsList((prev) => prev.filter((s) => s.id !== id));
+      // Reopen the time now instead of waiting for the nightly job.
+      if (blockedDate) await regenerateDay(blockedDate);
     }
   };
 
@@ -446,7 +457,13 @@ export default function ConfiguracionPage() {
         showFeedback({ type: "error", message: "Error al añadir la excepción." });
       }
     } else {
-      showFeedback({ type: "success", message: "Excepción añadida correctamente." });
+      // Rebuild that day's slots from its new hours (none if closed).
+      const synced = await resyncDay(newDate);
+      showFeedback(
+        synced.error
+          ? { type: "error", message: "Excepción guardada, pero no se pudieron actualizar los horarios de ese día." }
+          : { type: "success", message: "Excepción añadida correctamente." },
+      );
       setNewDate("");
       setNewReason("");
       setNewIsClosed(true);
@@ -457,6 +474,7 @@ export default function ConfiguracionPage() {
   // ── Delete exception ───────────────────────────────────────────────────────
 
   const deleteException = async (id: string) => {
+    const exceptionDate = exceptions.find((e) => e.id === id)?.exception_date;
     const { error } = await supabase
       .from("schedule_exceptions")
       .delete()
@@ -466,6 +484,8 @@ export default function ConfiguracionPage() {
       showFeedback({ type: "error", message: "Error al eliminar la excepción." });
     } else {
       setExceptions((prev) => prev.filter((e) => e.id !== id));
+      // Back to the weekly hours for that day.
+      if (exceptionDate) await resyncDay(exceptionDate);
     }
   };
 

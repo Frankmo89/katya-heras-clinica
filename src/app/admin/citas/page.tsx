@@ -3,14 +3,15 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
-  CalendarDays, Plus, Trash2, Check, AlertCircle,
+  CalendarDays, Plus, Check, AlertCircle,
   MessageCircle, Search, X, ChevronRight, ChevronLeft, Mail, Loader2,
 } from "lucide-react";
 import { authHeaders } from "@/lib/authFetch";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { mapDbService, type DbService, type Service } from "@/data/services";
-import { CLINIC_TIMEZONE, clinicDateKey } from "@/lib/clinicTimezone";
+import { CLINIC_TIMEZONE, clinicWallClockToIso } from "@/lib/clinicTimezone";
+import { AgendaPanel } from "@/components/admin/AgendaPanel";
 
 // ── Today ISO date ─────────────────────────────────────────────────────────
 function getTodayIso(): string {
@@ -58,37 +59,6 @@ function monthHeading(yyyyMm: string): string {
 
 
 /**
- * Converts a "YYYY-MM-DD" + "HH:MM" pair, understood as Tecate (clinic)
- * wall-clock time, to the equivalent UTC ISO instant — independent of the
- * admin's own browser timezone. Standard two-pass timezone-offset trick:
- * read the target numbers as if they were already UTC, ask what the clinic
- * wall clock reads for that instant, then correct by the difference.
- */
-function clinicWallClockToIso(dateStr: string, timeStr: string): string {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const [hh, mm] = timeStr.split(":").map(Number);
-  const naiveUtc = Date.UTC(y, m - 1, d, hh, mm, 0);
-
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: CLINIC_TIMEZONE,
-      hourCycle: "h23",
-      year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", second: "2-digit",
-    })
-      .formatToParts(new Date(naiveUtc))
-      .map((p) => [p.type, p.value])
-  );
-  const clinicReadingAsUtc = Date.UTC(
-    Number(parts.year), Number(parts.month) - 1, Number(parts.day),
-    Number(parts.hour), Number(parts.minute), Number(parts.second)
-  );
-  const offset = clinicReadingAsUtc - naiveUtc;
-
-  return new Date(naiveUtc - offset).toISOString();
-}
-
-/**
  * Returns an array of (null | 1-based day number) representing a calendar grid
  * for the given year/month, starting on Sunday.
  */
@@ -101,12 +71,6 @@ function buildCalendarCells(year: number, month: number): (number | null)[] {
 }
 
 // ── Types ──────────────────────────────────────────────────────────────────
-type AdminSlot = {
-  id: string;
-  service_id: string | null;
-  start_time: string;
-};
-
 type Booking = {
   id: string;
   booking_ref: string | null;
@@ -139,20 +103,6 @@ type Patient = {
 };
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-function formatSlotTime(iso: string): { date: string; time: string } {
-  const d = new Date(iso);
-  return {
-    date: d.toLocaleDateString("es-MX", {
-      timeZone: CLINIC_TIMEZONE,
-      weekday: "long", day: "numeric", month: "long", year: "numeric",
-    }),
-    time: d.toLocaleTimeString("es-MX", {
-      timeZone: CLINIC_TIMEZONE,
-      hour: "2-digit", minute: "2-digit", hour12: false,
-    }),
-  };
-}
-
 function formatBookingDate(dateStr: string): string {
   return new Date(dateStr + "T12:00:00").toLocaleDateString("es-MX", {
     weekday: "short", day: "numeric", month: "short",
@@ -290,11 +240,8 @@ export default function CitasPage() {
   };
 
   // ── Agenda tab ─────────────────────────────────────────────────────────
-  const [slots,        setSlots]        = useState<AdminSlot[]>([]);
-  const [slotsLoading, setSlotsLoading] = useState(true);
-  const [newDateTime, setNewDateTime] = useState("");
-  const [newSlotService, setNewSlotService] = useState("");
-  const [adding,      setAdding]      = useState(false);
+  // Bumped after a manual booking so the agenda reloads its day.
+  const [agendaKey, setAgendaKey] = useState(0);
 
   // ── Citas tab ──────────────────────────────────────────────────────────
   const [bookings,        setBookings]        = useState<Booking[]>([]);
@@ -328,19 +275,6 @@ export default function CitasPage() {
   const [selectedPatient,     setSelectedPatient]     = useState<Patient | null>(null);
 
   // ── Fetch functions ────────────────────────────────────────────────────
-  const fetchSlots = useCallback(async () => {
-    setSlotsLoading(true);
-    const { data, error } = await supabase
-      .from("available_slots")
-      .select("id, service_id, start_time")
-      .eq("is_booked", false)
-      .gt("start_time", new Date().toISOString())
-      .order("start_time");
-    if (error) console.error("Error fetching slots:", error);
-    setSlots(data ?? []);
-    setSlotsLoading(false);
-  }, []);
-
   const fetchBookings = useCallback(async () => {
     setBookingsLoading(true);
     const { data, error } = await supabase
@@ -371,47 +305,13 @@ export default function CitasPage() {
     const mapped = (data ?? []).map((row) => mapDbService(row as DbService));
     setServices(mapped);
     setManualService((prev) => prev || mapped[0]?.id || "");
-    setNewSlotService((prev) => prev || mapped[0]?.id || "");
   }, []);
 
   useEffect(() => {
-    fetchSlots();
     fetchBookings();
     fetchPatients();
     fetchServices();
-  }, [fetchSlots, fetchBookings, fetchPatients, fetchServices]);
-
-  // ── Agenda actions ─────────────────────────────────────────────────────
-  const addSlot = async () => {
-    if (!newDateTime || !newSlotService) return;
-    setAdding(true);
-    // Slots are per service (service_id is NOT NULL since migration 0030).
-    // datetime-local is read in the browser's zone — Katya's device is in
-    // Tecate, so this is clinic time.
-    const { error } = await supabase
-      .from("available_slots")
-      .insert({ service_id: newSlotService, start_time: new Date(newDateTime).toISOString() });
-    setAdding(false);
-    if (error) {
-      showFeedback({
-        type: "error",
-        message:
-          error.code === "23505"
-            ? "Ya existe ese horario para este servicio."
-            : "Error al añadir el horario.",
-      });
-    } else {
-      showFeedback({ type: "success", message: "Horario añadido correctamente." });
-      setNewDateTime("");
-      fetchSlots();
-    }
-  };
-
-  const deleteSlot = async (id: string) => {
-    const { error } = await supabase.from("available_slots").delete().eq("id", id);
-    if (error) showFeedback({ type: "error", message: "Error al eliminar el horario." });
-    else setSlots((prev) => prev.filter((s) => s.id !== id));
-  };
+  }, [fetchBookings, fetchPatients, fetchServices]);
 
   // ── Citas actions ──────────────────────────────────────────────────────
   const updateBookingStatus = async (id: string, status: "completed" | "cancelled") => {
@@ -615,7 +515,7 @@ export default function CitasPage() {
     showFeedback({ type: "success", message: `Cita creada. Ref: ${result.booking_ref}` });
     setShowManualForm(false);
     resetManualForm();
-    fetchSlots();
+    setAgendaKey((k) => k + 1);
     fetchBookings();
   };
 
@@ -713,145 +613,12 @@ export default function CitasPage() {
           TAB 1 — Agenda y Disponibilidad
       ══════════════════════════════════════════════════════════════ */}
       {activeTab === "agenda" && (
-        <>
-          {/* Add slot form */}
-          <div className="rounded-3xl bg-white border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.06)] p-6 mb-6">
-            <h2 className="text-sm font-semibold text-slate-700 mb-1">Abrir nuevo horario</h2>
-            <p className="text-xs text-[var(--color-text-muted)] mb-5">
-              Elige servicio, fecha y hora para abrir un espacio que se pueda reservar en línea.
-            </p>
-            <div className="flex flex-wrap items-end gap-4">
-              <div className="flex-1 min-w-[200px]">
-                <label htmlFor="new-slot-service" className="block text-xs uppercase tracking-[0.1em] text-[var(--color-text-muted)] mb-1.5">
-                  Servicio
-                </label>
-                <select
-                  id="new-slot-service"
-                  value={newSlotService}
-                  onChange={(e) => setNewSlotService(e.target.value)}
-                  className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--color-bronze)] focus:border-transparent"
-                >
-                  {services.map((svc) => (
-                    <option key={svc.id} value={svc.id}>{svc.es.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex-1 min-w-[220px]">
-                <label className="block text-xs uppercase tracking-[0.1em] text-[var(--color-text-muted)] mb-1.5">
-                  Fecha y hora
-                </label>
-                <input
-                  type="datetime-local"
-                  value={newDateTime}
-                  onChange={(e) => setNewDateTime(e.target.value)}
-                  className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--color-bronze)] focus:border-transparent"
-                />
-              </div>
-              <button
-                onClick={addSlot}
-                disabled={!newDateTime || !newSlotService || adding}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--color-bronze)] hover:bg-[var(--color-bronze-hover)] text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {adding ? (
-                  <>
-                    <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                    Añadiendo…
-                  </>
-                ) : (
-                  <>
-                    <Plus size={15} strokeWidth={2.5} />
-                    Añadir horario
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Slots list */}
-          <div className="rounded-3xl bg-white border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.06)] overflow-hidden">
-            <div className="px-6 py-5 border-b border-slate-50">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                Horarios disponibles
-                {!slotsLoading && (
-                  <span className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full bg-[rgba(192,138,94,0.12)] text-[var(--color-bronze)] text-[11px] font-medium">
-                    {slots.length}
-                  </span>
-                )}
-              </h2>
-              <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                Horarios que las pacientes pueden reservar. Usa{" "}
-                <Trash2 size={11} strokeWidth={2} className="inline mb-0.5" />{" "}
-                para cancelar un hueco antes de que lo reserve alguien.
-              </p>
-            </div>
-
-            {slotsLoading ? (
-              <div className="p-8 text-center text-sm text-[var(--color-text-muted)]">Cargando…</div>
-            ) : slots.length === 0 ? (
-              <div className="p-12 flex flex-col items-center text-center">
-                <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[rgba(192,138,94,0.08)]">
-                  <CalendarDays size={24} className="text-[var(--color-bronze)]" strokeWidth={1.5} />
-                </div>
-                <p className="mb-1 text-sm font-medium text-slate-700">Sin horarios abiertos</p>
-                <p className="max-w-xs text-xs leading-relaxed text-[var(--color-text-muted)]">
-                  Usa el formulario de arriba para abrir nuevos espacios de cita.
-                </p>
-              </div>
-            ) : (
-              <>
-                {(() => {
-                  type SlotGroup = { isoDate: string; label: string; items: typeof slots };
-                  const groups: SlotGroup[] = [];
-                  const seen = new Map<string, number>();
-                  slots.forEach((slot) => {
-                    const isoDate = clinicDateKey(slot.start_time);
-                    const { date: dateLabel } = formatSlotTime(slot.start_time);
-                    if (!seen.has(isoDate)) {
-                      seen.set(isoDate, groups.length);
-                      groups.push({ isoDate, label: dateLabel, items: [slot] });
-                    } else {
-                      groups[seen.get(isoDate)!].items.push(slot);
-                    }
-                  });
-                  return (
-                    <div className="p-6 space-y-5">
-                      {groups.map((group) => (
-                        <div key={group.isoDate}>
-                          <p className="mb-2.5 text-xs font-semibold capitalize tracking-[0.1em] text-slate-500 first:mt-0 mt-1">
-                            {group.label}
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {group.items.map((slot) => {
-                              const { time: timeStr } = formatSlotTime(slot.start_time);
-                              return (
-                                <div
-                                  key={slot.id}
-                                  className="flex items-center gap-1.5 rounded-full border border-slate-100 bg-slate-50 pl-3 pr-1.5 py-1.5 text-xs text-slate-700"
-                                >
-                                  <span className="font-medium tabular-nums">{timeStr}</span>
-                                  <span className="max-w-[140px] truncate text-slate-500">
-                                    {services.find((s) => s.id === slot.service_id)?.es.name ?? ""}
-                                  </span>
-                                  <button
-                                    onClick={() => deleteSlot(slot.id)}
-                                    aria-label="Eliminar horario"
-                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full text-slate-300 transition-colors hover:bg-red-50 hover:text-red-500"
-                                  >
-                                    <Trash2 size={11} strokeWidth={1.75} />
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </>
-            )}
-          </div>
-        </>
+        <AgendaPanel
+          services={services}
+          bookings={bookings}
+          onFeedback={showFeedback}
+          refreshKey={agendaKey}
+        />
       )}
 
       {/* ══════════════════════════════════════════════════════════════
