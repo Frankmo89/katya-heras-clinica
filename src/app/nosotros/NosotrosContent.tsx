@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { canOptimizeImage } from "@/lib/imageSrc";
 import { Button } from "@/components/ui/Button";
 import { ArrowRight, Clock, MapPin, MessageCircle } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
@@ -92,13 +94,19 @@ export function NosotrosContent({
         {/* ── Intro: Katya + text ── */}
         <div className="mb-14 md:mb-24 grid grid-cols-1 items-center gap-10 md:gap-16 md:grid-cols-[1fr_1.1fr]">
           {practiceImageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={practiceImageUrl}
-              alt={c.practiceAlt}
-              className="w-full rounded-2xl object-cover"
-              style={{ aspectRatio: "4/5" }}
-            />
+            // First thing on the page on phones (LCP): load it right away.
+            <div className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: "4/5" }}>
+              <Image
+                src={practiceImageUrl}
+                alt={c.practiceAlt}
+                fill
+                sizes="(min-width: 1200px) 560px, (min-width: 768px) 46vw, 100vw"
+                loading="eager"
+                fetchPriority="high"
+                unoptimized={!canOptimizeImage(practiceImageUrl)}
+                className="object-cover"
+              />
+            </div>
           ) : (
             <div className="w-full rounded-2xl bg-[#F2E8E8]" style={{ aspectRatio: "4/5" }} />
           )}
@@ -142,20 +150,23 @@ export function NosotrosContent({
           {/* Gallery grid */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr_1fr]">
             {gallery1Url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={gallery1Url} alt={c.gallery1Alt} className="w-full rounded-2xl object-cover" style={{ aspectRatio: "4/3" }} />
+              <div className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: "4/3" }}>
+                <Image src={gallery1Url} alt={c.gallery1Alt} fill sizes="(min-width: 768px) 50vw, 100vw" unoptimized={!canOptimizeImage(gallery1Url)} className="object-cover" />
+              </div>
             ) : (
               <div className="w-full rounded-2xl bg-[#E4EDE4]" style={{ aspectRatio: "4/3" }} />
             )}
             {gallery2Url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={gallery2Url} alt={c.gallery2Alt} className="w-full rounded-2xl object-cover" style={{ aspectRatio: "4/3" }} />
+              <div className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: "4/3" }}>
+                <Image src={gallery2Url} alt={c.gallery2Alt} fill sizes="(min-width: 768px) 25vw, 100vw" unoptimized={!canOptimizeImage(gallery2Url)} className="object-cover" />
+              </div>
             ) : (
               <div className="w-full rounded-2xl bg-[#EFE8E1]" style={{ aspectRatio: "4/3" }} />
             )}
             {gallery3Url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={gallery3Url} alt={c.gallery3Alt} className="w-full rounded-2xl object-cover" style={{ aspectRatio: "4/3" }} />
+              <div className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: "4/3" }}>
+                <Image src={gallery3Url} alt={c.gallery3Alt} fill sizes="(min-width: 768px) 25vw, 100vw" unoptimized={!canOptimizeImage(gallery3Url)} className="object-cover" />
+              </div>
             ) : (
               <div className="w-full rounded-2xl bg-[#E8E8E4]" style={{ aspectRatio: "4/3" }} />
             )}
@@ -242,13 +253,16 @@ export function NosotrosContent({
           </div>
 
           {locationImageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={locationImageUrl}
-              alt={c.locationAlt}
-              className="w-full rounded-2xl object-cover"
-              style={{ aspectRatio: "4/3" }}
-            />
+            <div className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: "4/3" }}>
+              <Image
+                src={locationImageUrl}
+                alt={c.locationAlt}
+                fill
+                sizes="(min-width: 1200px) 560px, (min-width: 768px) 46vw, 100vw"
+                unoptimized={!canOptimizeImage(locationImageUrl)}
+                className="object-cover"
+              />
+            </div>
           ) : (
             <div className="w-full rounded-2xl bg-[#E8E8E4]" style={{ aspectRatio: "4/3" }} />
           )}
