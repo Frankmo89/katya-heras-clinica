@@ -69,7 +69,20 @@ function hashtagList(value: unknown): { tags: string[]; dropped: number } {
 }
 
 const PROMISE_RE =
-  /(?<!\p{L})(cura|curan|curar|curará|elimina|eliminar|garantiza|garantizado|garantizados|milagro|milagroso|milagrosa|100\s?%)(?!\p{L})/iu;
+  /(?<!\p{L})(cura|curan|curar|curará|elimina|eliminar|garantiza|garantizado|garantizados|milagro|milagroso|milagrosa|100\s?%)(?!\p{L})/giu;
+/** A negation up to two words before the match, in the same sentence: "sin pretender curar", "no cura". */
+const NEGATED_RE =
+  /(?:^|[^\p{L}])(no|sin|ni|nunca|jamás|pretende|pretender|pretendemos)(?:[^\p{L}.!?;]+\p{L}+){0,2}[^\p{L}.!?;]*$/iu;
+
+/** True when the text promises results; negated mentions don't count. */
+function promisesResults(text: string): boolean {
+  for (const match of text.matchAll(PROMISE_RE)) {
+    const before = text.slice(Math.max(0, match.index - 40), match.index);
+    if (!NEGATED_RE.test(before)) return true;
+  }
+  return false;
+}
+
 const PERSONAL_RE = /¿\s*(sufres|padeces|te duele|tienes dolor)/i;
 
 /** Coerces the model's JSON and lists what Katya should check before posting. */
@@ -110,7 +123,7 @@ export function normalizePack(raw: unknown): { pack: PublicidadPack; warnings: s
   if (/tijuana/i.test(allText)) {
     warnings.push("Menciona Tijuana, pero la clínica está en Tecate. Corrígelo antes de publicar.");
   }
-  if (PROMISE_RE.test(allText)) {
+  if (promisesResults(allText)) {
     warnings.push("Hay frases que suenan a promesa de resultados (cura, elimina, garantiza). Suavízalas antes de publicar.");
   }
   if (PERSONAL_RE.test(allText)) {
