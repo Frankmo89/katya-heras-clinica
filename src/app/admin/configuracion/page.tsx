@@ -418,6 +418,7 @@ export default function ConfiguracionPage() {
     } else {
       showFeedback({ type: "success", message: "Horarios guardados correctamente." });
       fetchSchedule();
+      revalidatePublic();
     }
   };
 
@@ -525,6 +526,7 @@ export default function ConfiguracionPage() {
       showFeedback({ type: "error", message: "Error al guardar la configuración de tienda." });
     } else {
       showFeedback({ type: "success", message: "Configuración de tienda guardada correctamente." });
+      revalidatePublic();
     }
   };
 
@@ -550,6 +552,7 @@ export default function ConfiguracionPage() {
       showFeedback({ type: "error", message: "Error al guardar las políticas de reservas." });
     } else {
       showFeedback({ type: "success", message: "Políticas de reservas guardadas correctamente." });
+      revalidatePublic();
     }
   };
 

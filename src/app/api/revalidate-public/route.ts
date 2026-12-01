@@ -6,7 +6,8 @@ import { requireStaffSession } from "@/lib/requireStaffSession";
  * POST /api/revalidate-public
  *
  * Called by the admin panel after any successful write to clinic_settings,
- * services, or products. Purges the Next.js full-route cache for every
+ * clinic_schedule, shop_settings, booking_settings, services or products.
+ * Purges the Next.js full-route cache for every
  * public page that renders that data so visitors see the change without a
  * redeploy.
  *
@@ -14,10 +15,8 @@ import { requireStaffSession } from "@/lib/requireStaffSession";
  * <access_token>` by src/lib/revalidatePublic.ts. The browser client
  * (src/lib/supabase.ts) persists its session in localStorage rather than
  * cookies, so this route has no other way to see who's calling it — the
- * token is verified directly against Supabase Auth below. There's no
- * separate admin role in this project (see 0002_create_admin_tables.sql
- * and friends): any signed-in Supabase Auth user is clinic staff, matching
- * every RLS policy in this app.
+ * token is checked by requireStaffSession, which also requires the user
+ * to be in public.staff_users (see 0041_security_lockdown.sql).
  *
  * revalidatePath("/", "layout") already invalidates everything under the
  * root layout (i.e. every route in the app, since app/layout.tsx wraps the

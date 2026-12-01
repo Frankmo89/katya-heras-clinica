@@ -15,7 +15,13 @@ const surfaceBadge: Record<ServiceTone, string> = {
   blue:  "bg-[var(--color-surface-blue)]  text-[var(--color-text)]",
 };
 
-export function ServiceCard({ svc }: { svc: Service }) {
+interface ServiceCardProps {
+  svc: Service;
+  /** Load the photo right away. Only for a card that is in view on load. */
+  eagerImage?: boolean;
+}
+
+export function ServiceCard({ svc, eagerImage = false }: ServiceCardProps) {
   const { lang } = useLanguage();
   const { settings } = useClinicSettings();
   const copy = lang === "es" ? svc.es : svc.en;
@@ -35,6 +41,8 @@ export function ServiceCard({ svc }: { svc: Service }) {
             alt={copy.name}
             fill
             sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw"
+            loading={eagerImage ? "eager" : "lazy"}
+            fetchPriority={eagerImage ? "high" : "auto"}
             unoptimized={!canOptimizeImage(svc.heroImage)}
             className="object-cover"
           />

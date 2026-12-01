@@ -43,8 +43,9 @@ export function ServiciosContent({ services }: { services: Service[] }) {
 
         {/* ── Grid ── */}
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {services.map((svc) => (
-            <ServiceCard key={svc.id} svc={svc} />
+          {services.map((svc, i) => (
+            // The first photo is in view on phones and is the LCP image there.
+            <ServiceCard key={svc.id} svc={svc} eagerImage={i === 0} />
           ))}
         </div>
 
