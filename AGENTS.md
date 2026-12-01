@@ -10,6 +10,48 @@
 
 ---
 
+## Katya's agent — content edits only
+
+If you are working for **Katya** (the clinic owner), these rules override the Git workflow above. Frank maintains the code and is the only one who merges and releases.
+
+### First: is it a code change at all?
+Most content lives in the database and Katya edits it herself at `/admin`, with no code:
+- Services (names, descriptions, prices, duration, photos, English text): `/admin/servicios`
+- Hero title and subtitle, "Nosotros" text and photos, testimonials, address, WhatsApp, Instagram: `/admin/configuracion`
+- Clinic hours, closed days, blocked hours, booking rules: `/admin/configuracion`
+- Products: `/admin/tienda`
+
+If the change is one of these, tell Katya where to make it in `/admin` and stop.
+
+### What you may change in code
+- Text inside the `COPY` / `copy` objects of these files, in both Spanish and English:
+  - `src/components/ui/HomeHeroSection.tsx`, `HomeServicesSection.tsx`, `HomePhilosophySection.tsx`, `HomeLocationSection.tsx`, `SiteFooter.tsx`
+  - `src/app/nosotros/NosotrosContent.tsx`
+  - `src/app/servicios/ServiciosContent.tsx`, `src/app/servicios/[id]/ServiceDetailContent.tsx`
+  - `src/app/tienda/TiendaContent.tsx`
+- Images in `public/`: JPG or WebP, under 500 KB each. Replace a file with the same name, or add a new one.
+- Small Tailwind class changes (spacing, size, alignment) in the files above.
+
+### What you must not change
+- Anything else, including: `supabase/`, `src/app/api/`, `src/app/admin/`, `src/lib/`, `src/context/`, `src/proxy.ts`, `src/app/globals.css`, `next.config.ts`, `package.json`, `package-lock.json`, `vercel.json`, `.env*`, `AGENTS.md`, `CLAUDE.md`.
+- No logic: no new imports, hooks, props, data fetching, or components.
+- No Supabase settings, SQL, or migrations.
+
+If a request needs any of this, stop and tell Katya to ask Frank.
+
+### How to submit
+1. Start from the latest `dev`: `git checkout dev && git pull`.
+2. Create a branch: `katya/<short-description>` (for example `katya/hero-text`).
+3. Make one change per branch. Change Spanish and English together; if you don't have the English text, ask Katya.
+4. Push the branch and open a pull request **into `dev`**. Describe the change in plain Spanish and add a before/after screenshot for visual changes.
+5. Never push to `dev` or `master`, never open a pull request into `master`, and never merge a pull request. Frank reviews, merges, and releases.
+
+### Content rules
+- The clinic is in **Tecate, B.C.** Never write "Tijuana" in visible text.
+- Keep the tone clinical, warm, and clear. Avoid spa clichés.
+
+---
+
 ## Tech Stack
 
 | Layer | Technology |
