@@ -584,7 +584,10 @@ export default function ConfiguracionPage() {
       .from("public_assets")
       .getPublicUrl(fileName);
 
-    setClinicInfo((prev) => ({ ...prev, hero_image_url: urlData.publicUrl }));
+    // Same file name on every upload, so add a version: a replaced photo
+    // gets a new URL and is not served from a cache (browser, CDN, or the
+    // 31-day next/image cache in next.config.ts).
+    setClinicInfo((prev) => ({ ...prev, hero_image_url: `${urlData.publicUrl}?v=${Date.now()}` }));
     setHeroUploading(false);
     showFeedback({ type: "success", message: "Imagen subida. Guarda los cambios para aplicarla." });
   };
@@ -645,7 +648,9 @@ export default function ConfiguracionPage() {
       .from("public_assets")
       .getPublicUrl(fileName);
 
-    setClinicInfo((prev) => ({ ...prev, [fieldKey]: urlData.publicUrl }));
+    // Fixed file name per field; the version makes each upload a new URL
+    // (see the hero upload above).
+    setClinicInfo((prev) => ({ ...prev, [fieldKey]: `${urlData.publicUrl}?v=${Date.now()}` }));
     setCmsUploadingField(null);
     showFeedback({ type: "success", message: "Imagen subida. Guarda los cambios para aplicarla." });
   };

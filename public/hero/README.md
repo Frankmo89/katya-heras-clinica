@@ -22,9 +22,20 @@ Wired into `HomeHeroSection` → `HeroVideo` via the paths below.
 
 ## Compression targets
 
-- Mobile: under **3 MB**, max ~**720 px** wide
-- Desktop: under **8 MB**, max ~**1080–1280 px** wide
+- Mobile: under **1 MB**, **540 px** wide
+- Desktop: under **1 MB**, 1280×720
 - Prefer short loops (≈10–20 s) so autoplay stays reliable on cellular
+
+### Web re-encode (2026-11-30)
+
+Lighthouse measured the 2.7 MB mobile file as half of the home page's weight. Both files were re-encoded from the previous versions (same 16 s loop, no visible difference behind the hero scrim):
+
+```bash
+ffmpeg -i hero-mobile.mp4  -an -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p -vf "scale=540:-2" -movflags +faststart hero-mobile.mp4   # 2.7 MB → 677 KB
+ffmpeg -i hero-desktop.mp4 -an -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p -movflags +faststart hero-desktop.mp4                    # 3.1 MB → 781 KB
+```
+
+`HeroVideo` also attaches the video only after the page's load event, so the poster is what paints first; data-saver and 2G connections keep the poster only.
 
 ## Example ffmpeg (reference)
 

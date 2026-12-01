@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { canOptimizeImage } from "@/lib/imageSrc";
 import { Check } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { TestimonialCarousel } from "@/components/ui/TestimonialCarousel";
@@ -52,12 +54,16 @@ export function HomePhilosophySection({
 
           {/* Philosophy image */}
           {philosophyImageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={philosophyImageUrl}
-              alt="Filosofía"
-              className="aspect-[1/1.1] w-full rounded-3xl object-cover"
-            />
+            <div className="relative aspect-[1/1.1] w-full overflow-hidden rounded-3xl">
+              <Image
+                src={philosophyImageUrl}
+                alt="Filosofía"
+                fill
+                sizes="(min-width: 1200px) 500px, (min-width: 768px) 42vw, 100vw"
+                unoptimized={!canOptimizeImage(philosophyImageUrl)}
+                className="object-cover"
+              />
+            </div>
           ) : (
             <div className="aspect-[1/1.1] rounded-3xl bg-[var(--color-surface-green)]" />
           )}
