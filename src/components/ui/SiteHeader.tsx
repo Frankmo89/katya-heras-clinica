@@ -95,10 +95,11 @@ export function SiteHeader() {
             <Image
               src="/logo.png"
               alt="Katya Heras"
-              width={160}
+              width={70}
               height={64}
+              sizes="(min-width: 768px) 70px, 44px"
+              loading="eager"
               className="h-10 md:h-16 w-auto object-contain"
-              priority
             />
           </Link>
 
@@ -168,8 +169,9 @@ export function SiteHeader() {
             <Image
               src="/logo.png"
               alt="Katya Heras"
-              width={140}
+              width={62}
               height={56}
+              sizes="62px"
               className="h-14 w-auto object-contain"
             />
           </Link>

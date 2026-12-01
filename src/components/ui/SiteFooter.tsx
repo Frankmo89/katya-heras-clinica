@@ -36,7 +36,7 @@ function LanguageToggle() {
 
 export function SiteFooter() {
   const { t, lang } = useLanguage();
-  const { settings, weeklySchedule, loading } = useClinicSettings();
+  const { settings, weeklySchedule } = useClinicSettings();
   const scheduleLines = formatScheduleLines(weeklySchedule, lang as "es" | "en");
   const mapsHref = resolveMapsUrl(settings.maps_url, settings.physical_address);
   const waHref = buildWhatsAppHref(
@@ -58,8 +58,9 @@ export function SiteFooter() {
             <Image
               src="/logo.png"
               alt="Katya Heras"
-              width={160}
+              width={79}
               height={72}
+              sizes="79px"
               className="h-[72px] w-auto object-contain"
             />
           </div>
@@ -76,30 +77,20 @@ export function SiteFooter() {
           <p className="mb-3.5 text-xs uppercase tracking-[0.2em] text-[var(--color-bronze)]">
             {t("Visítanos", "Visit")}
           </p>
-          {loading ? (
-            // Avoids ever flashing the hardcoded fallback address from
-            // CLINIC_SETTINGS_DEFAULTS while the real value is still
-            // in-flight — the same reason "Horario" already skeletons.
-            <div className="space-y-2 pt-0.5">
-              <div className="h-3 w-40 animate-pulse rounded bg-slate-200" />
-              <div className="h-3 w-24 animate-pulse rounded bg-slate-200" />
-            </div>
-          ) : (
-            <p className="text-sm leading-7 text-[var(--color-text)]">
-              <Link
-                href={mapsHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="transition-colors hover:text-[var(--color-bronze)]"
-              >
-                {settings.physical_address}
-              </Link>
-              <br />
-              <span className="text-[var(--color-text)]/50">
-                {t("Cita previa", "By appointment")}
-              </span>
-            </p>
-          )}
+          <p className="text-sm leading-7 text-[var(--color-text)]">
+            <Link
+              href={mapsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition-colors hover:text-[var(--color-bronze)]"
+            >
+              {settings.physical_address}
+            </Link>
+            <br />
+            <span className="text-[var(--color-text)]/50">
+              {t("Cita previa", "By appointment")}
+            </span>
+          </p>
         </div>
 
         {/* Hours */}
@@ -107,13 +98,7 @@ export function SiteFooter() {
           <p className="mb-3.5 text-xs uppercase tracking-[0.2em] text-[var(--color-bronze)]">
             {t("Horario", "Hours")}
           </p>
-          {loading ? (
-            // Subtle skeleton while schedule fetches
-            <div className="space-y-2 pt-0.5">
-              <div className="h-3 w-40 animate-pulse rounded bg-slate-200" />
-              <div className="h-3 w-32 animate-pulse rounded bg-slate-200" />
-            </div>
-          ) : scheduleLines.length > 0 ? (
+          {scheduleLines.length > 0 ? (
             <p className="text-sm leading-7 text-[var(--color-text)]">
               {scheduleLines.map((line, i) => (
                 <span key={i}>
@@ -134,52 +119,43 @@ export function SiteFooter() {
           <p className="mb-3.5 text-xs uppercase tracking-[0.2em] text-[var(--color-bronze)]">
             {t("Contacto", "Contact")}
           </p>
-          {loading ? (
-            <div className="space-y-2 pt-0.5">
-              <div className="h-3 w-36 animate-pulse rounded bg-slate-200" />
-              <div className="h-3 w-28 animate-pulse rounded bg-slate-200" />
-            </div>
-          ) : (
-            <p className="text-sm leading-7">
-              <Link
-                href={`mailto:${settings.contact_email}`}
-                className="text-[var(--color-text)] transition-colors hover:text-[var(--color-bronze)]"
-              >
-                {settings.contact_email}
-              </Link>
-              <br />
-              <Link
-                href={waHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[var(--color-text)] transition-colors hover:text-[var(--color-bronze)]"
-                aria-label={t("WhatsApp", "WhatsApp")}
-              >
-                WhatsApp · {settings.whatsapp_number}
-              </Link>
-              <br />
-              <Link
-                href={telHref}
-                className="text-[var(--color-text)]/70 transition-colors hover:text-[var(--color-bronze)]"
-                aria-label={t("Llamar", "Call")}
-              >
-                {t("Llamar", "Call")}
-              </Link>
-              {igHref && (
-                <>
-                  <br />
-                  <Link
-                    href={igHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[var(--color-text)] transition-colors hover:text-[var(--color-bronze)]"
-                  >
-                    Instagram
-                  </Link>
-                </>
-              )}
-            </p>
-          )}
+          <p className="text-sm leading-7">
+            <Link
+              href={`mailto:${settings.contact_email}`}
+              className="text-[var(--color-text)] transition-colors hover:text-[var(--color-bronze)]"
+            >
+              {settings.contact_email}
+            </Link>
+            <br />
+            <Link
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[var(--color-text)] transition-colors hover:text-[var(--color-bronze)]"
+            >
+              WhatsApp · {settings.whatsapp_number}
+            </Link>
+            <br />
+            <Link
+              href={telHref}
+              className="text-[var(--color-text)]/70 transition-colors hover:text-[var(--color-bronze)]"
+            >
+              {t("Llamar", "Call")}
+            </Link>
+            {igHref && (
+              <>
+                <br />
+                <Link
+                  href={igHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[var(--color-text)] transition-colors hover:text-[var(--color-bronze)]"
+                >
+                  Instagram
+                </Link>
+              </>
+            )}
+          </p>
         </div>
 
       </div>

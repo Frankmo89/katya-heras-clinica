@@ -16,16 +16,16 @@ const COPY = {
     sub: "Garita de Tecate · estacionamiento privado.",
     ctaMaps: "Cómo llegar",
     ctaWa: "WhatsApp",
-    ariaMaps: "Abrir Google Maps con la dirección de la clínica",
-    ariaWa: "Escribir por WhatsApp para agendar",
+    ariaMaps: "Cómo llegar: abrir Google Maps con la dirección de la clínica",
+    ariaWa: "WhatsApp: escribir para agendar",
   },
   en: {
     headline: "Near the border, in Tecate.",
     sub: "Tecate border crossing · private parking.",
     ctaMaps: "Get directions",
     ctaWa: "WhatsApp",
-    ariaMaps: "Open Google Maps with the clinic address",
-    ariaWa: "Message on WhatsApp to book",
+    ariaMaps: "Get directions: open Google Maps with the clinic address",
+    ariaWa: "WhatsApp: message us to book",
   },
 } as const;
 
