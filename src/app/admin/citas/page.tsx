@@ -10,7 +10,7 @@ import { authHeaders } from "@/lib/authFetch";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { mapDbService, type DbService, type Service } from "@/data/services";
-import { CLINIC_TIMEZONE } from "@/lib/clinicTimezone";
+import { CLINIC_TIMEZONE, clinicDateKey } from "@/lib/clinicTimezone";
 
 // ── Today ISO date ─────────────────────────────────────────────────────────
 function getTodayIso(): string {
@@ -143,9 +143,13 @@ function formatSlotTime(iso: string): { date: string; time: string } {
   const d = new Date(iso);
   return {
     date: d.toLocaleDateString("es-MX", {
+      timeZone: CLINIC_TIMEZONE,
       weekday: "long", day: "numeric", month: "long", year: "numeric",
     }),
-    time: d.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false }),
+    time: d.toLocaleTimeString("es-MX", {
+      timeZone: CLINIC_TIMEZONE,
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }),
   };
 }
 
@@ -289,6 +293,7 @@ export default function CitasPage() {
   const [slots,        setSlots]        = useState<AdminSlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [newDateTime, setNewDateTime] = useState("");
+  const [newSlotService, setNewSlotService] = useState("");
   const [adding,      setAdding]      = useState(false);
 
   // ── Citas tab ──────────────────────────────────────────────────────────
@@ -296,6 +301,7 @@ export default function CitasPage() {
   const [bookingsLoading, setBookingsLoading] = useState(true);
   const [resendingId,     setResendingId]     = useState<string | null>(null);
   const [confirmResend,   setConfirmResend]   = useState<Booking | null>(null);
+  const [confirmCancel,   setConfirmCancel]   = useState<Booking | null>(null);
   const [search,          setSearch]          = useState("");
   // Default list: today → +30 days. Calendar day-pick still overrides.
   const [rangePreset,     setRangePreset]     = useState<RangePreset>("upcoming30");
@@ -365,6 +371,7 @@ export default function CitasPage() {
     const mapped = (data ?? []).map((row) => mapDbService(row as DbService));
     setServices(mapped);
     setManualService((prev) => prev || mapped[0]?.id || "");
+    setNewSlotService((prev) => prev || mapped[0]?.id || "");
   }, []);
 
   useEffect(() => {
@@ -376,18 +383,21 @@ export default function CitasPage() {
 
   // ── Agenda actions ─────────────────────────────────────────────────────
   const addSlot = async () => {
-    if (!newDateTime) return;
+    if (!newDateTime || !newSlotService) return;
     setAdding(true);
+    // Slots are per service (service_id is NOT NULL since migration 0030).
+    // datetime-local is read in the browser's zone — Katya's device is in
+    // Tecate, so this is clinic time.
     const { error } = await supabase
       .from("available_slots")
-      .insert({ start_time: new Date(newDateTime).toISOString() });
+      .insert({ service_id: newSlotService, start_time: new Date(newDateTime).toISOString() });
     setAdding(false);
     if (error) {
       showFeedback({
         type: "error",
         message:
           error.code === "23505"
-            ? "Ya existe un horario para esa fecha y hora."
+            ? "Ya existe ese horario para este servicio."
             : "Error al añadir el horario.",
       });
     } else {
@@ -708,9 +718,24 @@ export default function CitasPage() {
           <div className="rounded-3xl bg-white border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.06)] p-6 mb-6">
             <h2 className="text-sm font-semibold text-slate-700 mb-1">Abrir nuevo horario</h2>
             <p className="text-xs text-[var(--color-text-muted)] mb-5">
-              Elige una fecha y hora para crear un espacio de cita visible para las pacientes.
+              Elige servicio, fecha y hora para abrir un espacio que se pueda reservar en línea.
             </p>
             <div className="flex flex-wrap items-end gap-4">
+              <div className="flex-1 min-w-[200px]">
+                <label htmlFor="new-slot-service" className="block text-xs uppercase tracking-[0.1em] text-[var(--color-text-muted)] mb-1.5">
+                  Servicio
+                </label>
+                <select
+                  id="new-slot-service"
+                  value={newSlotService}
+                  onChange={(e) => setNewSlotService(e.target.value)}
+                  className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--color-bronze)] focus:border-transparent"
+                >
+                  {services.map((svc) => (
+                    <option key={svc.id} value={svc.id}>{svc.es.name}</option>
+                  ))}
+                </select>
+              </div>
               <div className="flex-1 min-w-[220px]">
                 <label className="block text-xs uppercase tracking-[0.1em] text-[var(--color-text-muted)] mb-1.5">
                   Fecha y hora
@@ -724,7 +749,7 @@ export default function CitasPage() {
               </div>
               <button
                 onClick={addSlot}
-                disabled={!newDateTime || adding}
+                disabled={!newDateTime || !newSlotService || adding}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--color-bronze)] hover:bg-[var(--color-bronze-hover)] text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {adding ? (
@@ -779,7 +804,7 @@ export default function CitasPage() {
                   const groups: SlotGroup[] = [];
                   const seen = new Map<string, number>();
                   slots.forEach((slot) => {
-                    const isoDate = slot.start_time.slice(0, 10);
+                    const isoDate = clinicDateKey(slot.start_time);
                     const { date: dateLabel } = formatSlotTime(slot.start_time);
                     if (!seen.has(isoDate)) {
                       seen.set(isoDate, groups.length);
@@ -804,6 +829,9 @@ export default function CitasPage() {
                                   className="flex items-center gap-1.5 rounded-full border border-slate-100 bg-slate-50 pl-3 pr-1.5 py-1.5 text-xs text-slate-700"
                                 >
                                   <span className="font-medium tabular-nums">{timeStr}</span>
+                                  <span className="max-w-[140px] truncate text-slate-500">
+                                    {services.find((s) => s.id === slot.service_id)?.es.name ?? ""}
+                                  </span>
                                   <button
                                     onClick={() => deleteSlot(slot.id)}
                                     aria-label="Eliminar horario"
@@ -1109,7 +1137,7 @@ export default function CitasPage() {
                       })()}
 
                       {/* Service */}
-                      <p className="truncate text-sm text-slate-600 hidden lg:block">{svcName}</p>
+                      <p className="truncate text-sm font-medium text-[var(--color-bronze)] lg:font-normal lg:text-slate-600">{svcName}</p>
 
                       {/* WhatsApp */}
                       <div>
@@ -1125,7 +1153,7 @@ export default function CitasPage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label="Enviar WhatsApp"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#25D366]/10 text-[#25D366] transition-colors hover:bg-[#25D366]/20"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--color-whatsapp)]/10 text-[var(--color-whatsapp)] transition-colors hover:bg-[var(--color-whatsapp)]/20"
                           >
                             <MessageCircle size={15} strokeWidth={1.75} />
                           </a>
@@ -1176,7 +1204,8 @@ export default function CitasPage() {
                               Completada
                             </button>
                             <button
-                              onClick={() => updateBookingStatus(booking.id, "cancelled")}
+                              type="button"
+                              onClick={() => setConfirmCancel(booking)}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
                             >
                               <X size={11} strokeWidth={2.5} />
@@ -1445,6 +1474,52 @@ export default function CitasPage() {
                     Guardar cita
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm appointment cancellation (one stray tap used to cancel) */}
+      {confirmCancel && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmCancel(null);
+          }}
+        >
+          <div role="dialog" aria-modal="true" aria-labelledby="cancel-booking-title" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <h2 id="cancel-booking-title" className="text-base font-semibold text-slate-800">
+              Cancelar cita
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              ¿Cancelar la cita de{" "}
+              <span className="font-medium text-slate-800">{confirmCancel.patient_name}</span>
+              {" "}del {formatBookingDate(confirmCancel.date)} a las {confirmCancel.time}?
+            </p>
+            <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+              La cita desaparecerá de la lista. Al paciente no le llega ningún correo:
+              avísale por WhatsApp si hace falta.
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmCancel(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+              >
+                No, volver
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = confirmCancel;
+                  setConfirmCancel(null);
+                  await updateBookingStatus(target.id, "cancelled");
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+              >
+                <X size={14} />
+                Sí, cancelar
               </button>
             </div>
           </div>

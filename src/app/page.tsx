@@ -37,6 +37,7 @@ export default async function HomePage() {
         .select(
           "id, title_es, title_en, subtitle_es, subtitle_en, description_es, description_en, duration_minutes, price, tone, hero_image",
         )
+        .eq("is_active", true)
         .order("created_at"),
       supabase
         .from("clinic_schedule")

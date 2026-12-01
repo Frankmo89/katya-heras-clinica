@@ -27,11 +27,13 @@ const NAV_LINKS = {
   ],
 } as const;
 
-function LanguageToggle({ dark = false }: { dark?: boolean }) {
+function LanguageToggle({ dark = false, compact = false }: { dark?: boolean; compact?: boolean }) {
   const { lang, setLang } = useLanguage();
   return (
     <div
-      className={`inline-flex rounded-full p-[3px] text-xs ${
+      role="group"
+      aria-label="Idioma / Language"
+      className={`inline-flex rounded-full p-[3px] ${compact ? "text-[11px] md:text-xs" : "text-xs"} ${
         dark
           ? "border border-[var(--color-text)]/15 bg-[var(--color-background-soft)]"
           : "border border-[var(--color-text)]/10 bg-white"
@@ -40,8 +42,10 @@ function LanguageToggle({ dark = false }: { dark?: boolean }) {
       {(["es", "en"] as const).map((L) => (
         <button
           key={L}
+          type="button"
           onClick={() => setLang(L)}
-          className={`cursor-pointer rounded-full px-3 py-1.5 font-sans font-medium transition-all duration-300 ${
+          aria-pressed={lang === L}
+          className={`cursor-pointer rounded-full ${compact ? "px-2 py-1 md:px-3 md:py-1.5" : "px-3 py-1.5"} font-sans font-medium transition-all duration-300 ${
             lang === L
               ? "bg-[var(--color-bronze)] text-white"
               : "bg-transparent text-[var(--color-text)]/50 hover:text-[var(--color-text)]"
@@ -84,7 +88,7 @@ export function SiteHeader() {
     <>
       {/* ── Desktop / shared sticky bar ──────────────────────────── */}
       <div className="sticky top-4 z-50 px-4 md:px-8">
-        <nav className="mx-auto flex max-w-[1200px] items-center justify-between rounded-full border border-[var(--color-text)]/10 bg-white/80 px-6 py-3 shadow-sm backdrop-blur-[14px]">
+        <nav className="mx-auto flex max-w-[1200px] items-center justify-between rounded-full border border-[var(--color-text)]/10 bg-white/80 px-4 py-3 shadow-sm backdrop-blur-[14px] md:px-6">
 
           {/* Logo */}
           <Link href="/" className="flex items-center">
@@ -93,7 +97,7 @@ export function SiteHeader() {
               alt="Katya Heras"
               width={160}
               height={64}
-              className="h-12 md:h-16 w-auto object-contain"
+              className="h-10 md:h-16 w-auto object-contain"
               priority
             />
           </Link>
@@ -120,11 +124,10 @@ export function SiteHeader() {
           </ul>
 
           {/* Right controls */}
-          <div className="flex items-center gap-3">
-            {/* Language toggle — hidden on mobile (inside drawer instead) */}
-            <span className="hidden md:inline-flex">
-              <LanguageToggle />
-            </span>
+          <div className="flex items-center gap-2 md:gap-3">
+            {/* Language toggle — visible on mobile too, so English-speaking
+                visitors find it without opening the menu */}
+            <LanguageToggle compact />
 
             {/* Desktop CTA */}
             <Link
@@ -152,6 +155,7 @@ export function SiteHeader() {
       {/* ── Mobile full-screen drawer ─────────────────────────────── */}
       <div
         aria-hidden={!isOpen}
+        inert={!isOpen}
         className={`fixed inset-0 z-[100] flex flex-col bg-white transition-all duration-500 ease-out md:hidden ${
           isOpen
             ? "opacity-100 translate-y-0 pointer-events-auto"

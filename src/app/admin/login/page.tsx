@@ -74,7 +74,7 @@ export default function AdminLoginPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@kayaheras.com"
+              placeholder="katya@katyaheras.app"
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-[var(--color-text)] placeholder:text-slate-300 outline-none transition focus:border-[var(--color-bronze)] focus:bg-white focus:ring-2 focus:ring-[rgba(192,138,94,0.18)]"
             />
           </div>

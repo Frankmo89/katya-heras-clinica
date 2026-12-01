@@ -62,6 +62,11 @@ export default function EditarServicioPage() {
   const [titleEs,    setTitleEs]    = useState("");
   const [subtitleEs, setSubtitleEs] = useState("");
   const [descEs,     setDescEs]     = useState("");
+  // English copy for San Diego visitors. Empty = the public site falls back
+  // to the Spanish text (mapDbService), so these are optional.
+  const [titleEn,    setTitleEn]    = useState("");
+  const [subtitleEn, setSubtitleEn] = useState("");
+  const [descEn,     setDescEn]     = useState("");
   const [duration,   setDuration]   = useState("");
   const [price,      setPrice]      = useState("");
   const [tone, setTone] = useState<"pink" | "green" | "blue" | "">("");
@@ -99,6 +104,9 @@ export default function EditarServicioPage() {
     setTitleEs(data.title_es ?? "");
     setSubtitleEs(data.subtitle_es ?? "");
     setDescEs(data.description_es ?? "");
+    setTitleEn(data.title_en ?? "");
+    setSubtitleEn(data.subtitle_en ?? "");
+    setDescEn(data.description_en ?? "");
     setDuration(data.duration_minutes != null ? String(data.duration_minutes) : "");
     setPrice(data.price != null ? String(data.price) : "");
     setTone((data.tone as typeof tone) ?? "");
@@ -166,11 +174,11 @@ export default function EditarServicioPage() {
 
       const { error: dbError } = await supabase.from("services").update({
         title_es:         titleEs.trim(),
-        title_en:         titleEs.trim()    || null,
+        title_en:         titleEn.trim()    || null,
         subtitle_es:      subtitleEs.trim() || null,
-        subtitle_en:      subtitleEs.trim() || null,
+        subtitle_en:      subtitleEn.trim() || null,
         description_es:   descEs.trim()     || null,
-        description_en:   descEs.trim()     || null,
+        description_en:   descEn.trim()     || null,
         duration_minutes: duration          ? parseInt(duration, 10)  : null,
         price:            price             ? parseFloat(price)        : null,
         tone:             tone              || null,
@@ -296,6 +304,27 @@ export default function EditarServicioPage() {
                     className={inputCls}
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <label className={labelCls}>Título en inglés (opcional)</label>
+                  <input
+                    type="text" value={titleEn}
+                    onChange={(e) => setTitleEn(e.target.value)}
+                    placeholder="Structural Osteopathy"
+                    className={inputCls}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={labelCls}>Subtítulo en inglés (opcional)</label>
+                  <input
+                    type="text" value={subtitleEn}
+                    onChange={(e) => setSubtitleEn(e.target.value)}
+                    placeholder="Balance your body from the root"
+                    className={inputCls}
+                  />
+                  <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">
+                    Si lo dejas vacío, la página en inglés muestra el texto en español.
+                  </p>
+                </div>
               </div>
             </section>
 
@@ -308,6 +337,15 @@ export default function EditarServicioPage() {
                   rows={6} value={descEs}
                   onChange={(e) => setDescEs(e.target.value)}
                   placeholder="Tratamiento que aborda las restricciones de movilidad del sistema músculo-esquelético…"
+                  className={`${inputCls} resize-none`}
+                />
+              </div>
+              <div className="mt-5">
+                <label className={labelCls}>Descripción en inglés (opcional)</label>
+                <textarea
+                  rows={6} value={descEn}
+                  onChange={(e) => setDescEn(e.target.value)}
+                  placeholder="A treatment that addresses mobility restrictions in the musculoskeletal system…"
                   className={`${inputCls} resize-none`}
                 />
               </div>
@@ -457,7 +495,8 @@ export default function EditarServicioPage() {
                           onClick={() =>
                             setExistingGalleryUrls((prev) => prev.filter((_, idx) => idx !== i))
                           }
-                          className="absolute right-1 top-1 hidden h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white group-hover:flex"
+                          aria-label="Quitar imagen"
+                        className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white shadow-sm"
                         >
                           <X size={10} />
                         </button>
@@ -494,7 +533,8 @@ export default function EditarServicioPage() {
                         onClick={() =>
                           setGalleryFiles((prev) => prev.filter((_, idx) => idx !== i))
                         }
-                        className="absolute right-1 top-1 hidden h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white group-hover:flex"
+                        aria-label="Quitar imagen"
+                        className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white shadow-sm"
                       >
                         <X size={10} />
                       </button>
