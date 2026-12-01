@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { canOptimizeImage } from "@/lib/imageSrc";
 import Link from "next/link";
 import { ArrowLeft, Check, Clock } from "lucide-react";
 import type { Service, ServiceDetailData, ServiceTone } from "@/data/services";
@@ -168,11 +170,14 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
           >
             {svc.heroImage ? (
               <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <Image
                   src={svc.heroImage}
                   alt={hero.kicker}
-                  className="absolute inset-0 h-full w-full object-cover"
+                  fill
+                  sizes="(min-width: 1200px) 520px, (min-width: 768px) 45vw, 100vw"
+                  loading="eager"
+                  unoptimized={!canOptimizeImage(svc.heroImage)}
+                  className="object-cover"
                 />
                 <div
                   className="absolute inset-x-0 top-0 h-24"
@@ -314,10 +319,16 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
             {galleryImages.map((image, i) => (
               <div
                 key={image}
-                className={`overflow-hidden rounded-2xl ${i === 0 ? "col-span-2 md:col-span-1 md:row-span-2" : ""}`}
+                className={`relative overflow-hidden rounded-2xl ${i === 0 ? "col-span-2 md:col-span-1 md:row-span-2" : ""}`}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={image} alt="" className="h-full w-full object-cover" />
+                <Image
+                  src={image}
+                  alt=""
+                  fill
+                  sizes={i === 0 ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 768px) 25vw, 50vw"}
+                  unoptimized={!canOptimizeImage(image)}
+                  className="object-cover"
+                />
               </div>
             ))}
           </div>

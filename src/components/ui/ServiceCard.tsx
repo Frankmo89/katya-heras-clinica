@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import { canOptimizeImage } from "@/lib/imageSrc";
 import Link from "next/link";
 import { ArrowRight, Clock } from "lucide-react";
 import type { Service, ServiceTone } from "@/data/services";
@@ -24,13 +26,17 @@ export function ServiceCard({ svc }: { svc: Service }) {
     <div className="flex h-full flex-col gap-4 rounded-2xl bg-[var(--color-background)] p-8 shadow-[var(--shadow-sm)] transition-all duration-500 hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)]">
 
       {/* Image — falls back to a tinted placeholder when the service has no hero image */}
-      <div className="-mx-8 -mt-8 mb-1 aspect-[16/10] overflow-hidden rounded-t-2xl">
+      <div className="relative -mx-8 -mt-8 mb-1 aspect-[16/10] overflow-hidden rounded-t-2xl">
         {svc.heroImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          // Lazy by default: cards below the fold or off-screen in the
+          // carousel load only when they come near the viewport.
+          <Image
             src={svc.heroImage}
             alt={copy.name}
-            className="h-full w-full object-cover"
+            fill
+            sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw"
+            unoptimized={!canOptimizeImage(svc.heroImage)}
+            className="object-cover"
           />
         ) : (
           <div
