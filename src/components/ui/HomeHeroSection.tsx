@@ -7,8 +7,8 @@ import { useLanguage } from "@/context/LanguageContext";
 
 const COPY = {
   es: {
-    locationChip: "Osteopatía en Tecate, B.C. · cerca de la frontera",
-    eyebrow: "Masaje tailandés · Osteopatía holística",
+    locationChip: "Tecate, B.C. · cerca de la frontera",
+    eyebrow: "Osteopatía · Masajes · Bienestar",
     headPre: "Tu cuerpo",
     lead: "recuerda",
     headPost: "Yo te escucho.",
@@ -17,8 +17,8 @@ const COPY = {
     ctaGhost: "Ver servicios",
   },
   en: {
-    locationChip: "Osteopathy in Tecate, B.C. · near the border",
-    eyebrow: "Thai massage · Holistic osteopathy",
+    locationChip: "Tecate, B.C. · near the border",
+    eyebrow: "Osteopathy · Massages · Wellbeing",
     headPre: "Your body",
     lead: "remembers",
     headPost: "I listen.",
