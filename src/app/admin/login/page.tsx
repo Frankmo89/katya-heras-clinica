@@ -25,9 +25,21 @@ export default function AdminLoginPage() {
     if (authError) {
       setError("Credenciales incorrectas. Verifica tu correo y contraseña.");
       setLoading(false);
-    } else {
-      router.push("/admin");
+      return;
     }
+
+    // A valid password is not enough: the account must be on the staff
+    // allowlist (public.staff_users). Otherwise proxy.ts would bounce the
+    // user straight back here with no explanation.
+    const { data: isStaff, error: staffError } = await supabase.rpc("is_clinic_admin");
+    if (staffError || isStaff !== true) {
+      await supabase.auth.signOut();
+      setError("Esta cuenta no tiene acceso al panel clínico.");
+      setLoading(false);
+      return;
+    }
+
+    router.push("/admin");
   }
 
   return (
