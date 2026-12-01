@@ -414,7 +414,7 @@ function OutcomeForm({
 }
 
 export default function PublicidadPage() {
-  const { settings, loading: settingsLoading } = useClinicSettings();
+  const { settings } = useClinicSettings();
   const [topic, setTopic] = useState("");
   const [folderFilter, setFolderFilter] = useState<FolderFilter>("all");
   const [tonePreset, setTonePreset] =
@@ -552,43 +552,41 @@ export default function PublicidadPage() {
           </div>
         </div>
 
-        {!settingsLoading && (
-          <div
-            className={`mb-4 rounded-xl px-3.5 py-2.5 text-[12px] ${
-              hasClinicContact
-                ? "border border-slate-100 bg-slate-50/80 text-slate-600"
-                : "border border-amber-100 bg-amber-50/80 text-amber-900"
-            }`}
-          >
-            {hasClinicContact ? (
-              <p>
-                <span className="font-medium text-slate-700">CTAs usarán:</span>{" "}
-                {ctaParts.join(" · ")}
-                {" · "}
+        <div
+          className={`mb-4 rounded-xl px-3.5 py-2.5 text-[12px] ${
+            hasClinicContact
+              ? "border border-slate-100 bg-slate-50/80 text-slate-600"
+              : "border border-amber-100 bg-amber-50/80 text-amber-900"
+          }`}
+        >
+          {hasClinicContact ? (
+            <p>
+              <span className="font-medium text-slate-700">CTAs usarán:</span>{" "}
+              {ctaParts.join(" · ")}
+              {" · "}
+              <Link
+                href="/admin/configuracion"
+                className="text-[var(--color-bronze)] underline-offset-2 hover:underline"
+              >
+                Editar en Configuración
+              </Link>
+            </p>
+          ) : (
+            <p className="flex flex-wrap items-start gap-1.5">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              <span>
+                Sin contacto en Configuración — los CTAs serán suaves (sin
+                inventar teléfonos).{" "}
                 <Link
                   href="/admin/configuracion"
-                  className="text-[var(--color-bronze)] underline-offset-2 hover:underline"
+                  className="font-medium text-[var(--color-bronze)] underline-offset-2 hover:underline"
                 >
-                  Editar en Configuración
+                  Añadir WhatsApp / Instagram
                 </Link>
-              </p>
-            ) : (
-              <p className="flex flex-wrap items-start gap-1.5">
-                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-                <span>
-                  Sin contacto en Configuración — los CTAs serán suaves (sin
-                  inventar teléfonos).{" "}
-                  <Link
-                    href="/admin/configuracion"
-                    className="font-medium text-[var(--color-bronze)] underline-offset-2 hover:underline"
-                  >
-                    Añadir WhatsApp / Instagram
-                  </Link>
-                </span>
-              </p>
-            )}
-          </div>
-        )}
+              </span>
+            </p>
+          )}
+        </div>
 
         <div className="mb-4 flex flex-wrap gap-2">
           {SUGGESTIONS.map((s) => (

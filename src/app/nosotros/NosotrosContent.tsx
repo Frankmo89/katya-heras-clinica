@@ -78,7 +78,7 @@ export function NosotrosContent({
   locationImageUrl,
 }: NosotrosContentProps) {
   const { lang } = useLanguage();
-  const { settings, weeklySchedule, loading } = useClinicSettings();
+  const { settings, weeklySchedule } = useClinicSettings();
   const c = COPY[lang];
   const scheduleLines = formatScheduleLines(weeklySchedule, lang);
   const mapsHref = resolveMapsUrl(settings.maps_url, settings.physical_address);
@@ -189,24 +189,18 @@ export function NosotrosContent({
             <ul className="mb-8 flex flex-col gap-3.5 text-sm text-[var(--color-text)]">
               <li className="flex items-start gap-3">
                 <MapPin size={16} className="mt-0.5 shrink-0 text-[var(--color-bronze)]" strokeWidth={1.5} />
-                {loading ? (
-                  <span className="inline-block h-4 w-56 animate-pulse rounded bg-slate-200" />
-                ) : (
-                  <a
-                    href={mapsHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="transition-colors hover:text-[var(--color-bronze)]"
-                  >
-                    {settings.physical_address}
-                  </a>
-                )}
+                <a
+                  href={mapsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="transition-colors hover:text-[var(--color-bronze)]"
+                >
+                  {settings.physical_address}
+                </a>
               </li>
               <li className="flex items-start gap-3">
                 <Clock size={16} className="mt-0.5 shrink-0 text-[var(--color-bronze)]" strokeWidth={1.5} />
-                {loading ? (
-                  <span className="inline-block h-4 w-48 animate-pulse rounded bg-slate-200" />
-                ) : scheduleLines.length > 0 ? (
+                {scheduleLines.length > 0 ? (
                   <span>
                     {scheduleLines.map((line, i) => (
                       <span key={line}>

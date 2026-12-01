@@ -3,6 +3,7 @@ import { Cormorant_Garamond, Inter } from "next/font/google";
 import { ClientProviders } from "@/components/providers/ClientProviders";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { SITE_ORIGIN } from "@/lib/clinicSettings";
+import { getPublicSettings } from "@/lib/publicSettings";
 import "./globals.css";
 
 const cormorantGaramond = Cormorant_Garamond({
@@ -48,18 +49,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const publicSettings = await getPublicSettings();
+
   return (
     <html
       lang="es"
       className={`${cormorantGaramond.variable} ${inter.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-[#F8FAFC] text-[#1E293B] font-sans">
-        <ClientProviders>
+        <ClientProviders publicSettings={publicSettings}>
           <SiteChrome>{children}</SiteChrome>
         </ClientProviders>
       </body>
