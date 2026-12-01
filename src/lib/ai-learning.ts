@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /** Publicidad prompt / pack schema version. */
-export const PUBLICIDAD_PROMPT_VERSION = "pub-v3";
+export const PUBLICIDAD_PROMPT_VERSION = "pub-v4";
 
 /** OsteoRAG consult prompt version (clinic-side wrapper). */
 export const OSTEORAG_PROMPT_VERSION = "orag-v1";
@@ -22,6 +22,7 @@ export const GROQ_MODEL_FALLBACK = [
 
 export type MarketingEventType =
   | "generate"
+  | "generate_error"
   | "rating"
   | "publish"
   | "outcome";
@@ -430,50 +431,99 @@ export async function applyRating(
   }
 }
 
+export type GroqChatMessage =
+  | { role: "system"; content: string }
+  | { role: "user"; content: string }
+  | { role: "assistant"; content: string };
+
+/** Thrown when no model in the chain answered. */
+export class GroqUnavailableError extends Error {
+  readonly status: number | undefined;
+  readonly lastModel: string | null;
+  constructor(message: string, status: number | undefined, lastModel: string | null) {
+    super(message);
+    this.name = "GroqUnavailableError";
+    this.status = status;
+    this.lastModel = lastModel;
+  }
+}
+
+/** A model is skipped when less than this is left before the deadline. */
+const MIN_ATTEMPT_MS = 5_000;
+
 /**
- * Call Groq chat.completions with model fallback chain.
- * Returns { raw, model } of the first model that succeeds.
+ * Call Groq chat.completions with the model fallback chain.
+ * Returns { raw, model } of the first model that answers.
+ *
+ * No hidden retries: the SDK default (2 retries, 60 s timeout) could run
+ * past Vercel's 60 s limit on its own. Each model gets one try of at most
+ * `timeoutMs`, and no new try starts after `deadline`. A 401/403 stops the
+ * chain, since every model would fail the same way.
  */
 export async function groqChatWithFallback(opts: {
   apiKey: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  messages: any[];
+  messages: GroqChatMessage[];
   temperature?: number;
   json?: boolean;
   models?: readonly string[];
+  /** Longest wait for one model, in ms. */
+  timeoutMs?: number;
+  /** Epoch ms after which no new model is tried. */
+  deadline?: number;
+  /** Sent only to the gpt-oss models, which reason before answering. */
+  reasoningEffort?: "low" | "medium" | "high";
+  maxCompletionTokens?: number;
 }): Promise<{ raw: string; model: string }> {
   // Dynamic import keeps this helper usable without bundling issues
   const Groq = (await import("groq-sdk")).default;
-  const groq = new Groq({ apiKey: opts.apiKey });
+  const groq = new Groq({ apiKey: opts.apiKey, maxRetries: 0 });
   const models = opts.models ?? GROQ_MODEL_FALLBACK;
   let lastErr: unknown = null;
+  let lastStatus: number | undefined;
+  let lastModel: string | null = null;
 
   for (const model of models) {
+    const remaining = (opts.deadline ?? Number.POSITIVE_INFINITY) - Date.now();
+    if (remaining < MIN_ATTEMPT_MS) {
+      lastErr = lastErr ?? new Error("sin tiempo para otro modelo");
+      break;
+    }
+    lastModel = model;
     try {
-      const completion = await groq.chat.completions.create({
-        model,
-        temperature: opts.temperature ?? 0.5,
-        ...(opts.json ? { response_format: { type: "json_object" as const } } : {}),
-        messages: opts.messages,
-      });
+      const completion = await groq.chat.completions.create(
+        {
+          model,
+          temperature: opts.temperature ?? 0.5,
+          ...(opts.json ? { response_format: { type: "json_object" as const } } : {}),
+          ...(opts.reasoningEffort && model.startsWith("openai/gpt-oss")
+            ? { reasoning_effort: opts.reasoningEffort }
+            : {}),
+          ...(opts.maxCompletionTokens ? { max_completion_tokens: opts.maxCompletionTokens } : {}),
+          messages: opts.messages,
+        },
+        { timeout: Math.min(opts.timeoutMs ?? 25_000, remaining) },
+      );
       const raw = completion.choices[0]?.message?.content || "";
-      return { raw, model };
+      if (raw.trim()) return { raw, model };
+      lastErr = new Error("respuesta vacía");
+      console.warn(`groq model ${model} returned an empty answer`);
     } catch (err: unknown) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
-      const status =
-        err && typeof err === "object" && "status" in err
-          ? Number((err as { status?: number }).status)
+      lastStatus =
+        err && typeof err === "object" && "status" in err && typeof err.status === "number"
+          ? err.status
           : undefined;
-      // Model gone / not found → try next; other errors also try next once
-      console.warn(`groq model ${model} failed`, status ?? "", msg.slice(0, 200));
-      continue;
+      console.warn(`groq model ${model} failed`, lastStatus ?? "", msg.slice(0, 200));
+      if (lastStatus === 401 || lastStatus === 403) break;
     }
   }
 
   const lastMsg =
     lastErr instanceof Error ? lastErr.message : String(lastErr ?? "");
-  throw new Error(
+  throw new GroqUnavailableError(
     `Ningún modelo Groq disponible (${models.join(" → ")}). Último error: ${lastMsg.slice(0, 240)}`,
+    lastStatus,
+    lastModel,
   );
 }

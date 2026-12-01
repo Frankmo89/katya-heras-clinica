@@ -9,6 +9,7 @@ import {
   PUBLICIDAD_TONE_PRESETS,
   type PublicidadTonePresetId,
 } from "@/lib/publicidadTone";
+import type { PublicidadPack } from "@/lib/publicidadPack";
 import {
   Megaphone,
   Loader2,
@@ -25,36 +26,45 @@ type FolderFilter = "all" | "escuela" | "libros" | "tesis";
 
 type ChannelId = "ig_story" | "ig_post" | "fb" | "articulo";
 
-interface Pack {
+/** What /api/ai/publicidad returns: the checked pack plus server fields. */
+type Pack = PublicidadPack & {
   topic: string;
-  estrategia?: {
-    objetivo?: string;
-    angulo?: string;
-    publico?: string;
-    calendario_sugerido?: string[];
-  };
-  articulo_corto?: string;
-  datos_curiosos?: string[];
-  tips_en_casa?: string[];
-  instagram_historia?: {
-    texto_pantalla?: string;
-    texto_apoyo?: string;
-    cta?: string;
-  };
-  instagram_post?: {
-    caption?: string;
-    hashtags?: string[];
-    idea_visual?: string;
-  };
-  facebook_post?: { texto?: string; cta?: string };
-  disclaimer?: string;
   citations?: { title?: string; source_folder?: string }[];
-  eventId?: string;
-  model?: string;
+  lowGrounding?: boolean;
+  warnings?: string[];
+  eventId?: string | null;
+  model?: string | null;
   prompt_version?: string;
   tone?: string;
   tone_preset?: string | null;
-  error?: string;
+};
+
+type ApiResponse = Partial<Pack> & { error?: string };
+
+/** Reads a JSON body without throwing on HTML error pages (e.g. a 504). */
+async function readJson(res: Response): Promise<ApiResponse | null> {
+  const text = await res.text();
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === "object" ? (parsed as ApiResponse) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A Spanish message Katya can act on, whatever went wrong. */
+function errorMessage(status: number, body: ApiResponse | null): string {
+  if (status === 401) return "Tu sesión venció. Vuelve a iniciar sesión.";
+  if (body?.error) return body.error;
+  if (status === 504) {
+    return "Tardó más de un minuto y el servidor la cortó. Espera un minuto e intenta de nuevo.";
+  }
+  return `El servidor respondió con error ${status}. Intenta de nuevo; si se repite, avísale a Frank.`;
+}
+
+/** Joins the parts of a post, skipping empty ones. */
+function joinParts(...parts: (string | undefined)[]): string {
+  return parts.map((p) => (p ?? "").trim()).filter(Boolean).join("\n\n");
 }
 
 const FILTERS: { id: FolderFilter; label: string }[] = [
@@ -123,9 +133,13 @@ function CopyBtn({ text }: { text: string }) {
     <button
       type="button"
       onClick={async () => {
-        await navigator.clipboard.writeText(text);
-        setOk(true);
-        setTimeout(() => setOk(false), 1500);
+        try {
+          await navigator.clipboard.writeText(text);
+          setOk(true);
+          setTimeout(() => setOk(false), 1500);
+        } catch {
+          window.prompt("No se pudo copiar. Selecciona el texto y cópialo:", text);
+        }
       }}
       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] text-slate-500 hover:border-[var(--color-bronze)] hover:text-[var(--color-bronze)]"
     >
@@ -271,8 +285,7 @@ function OutcomeForm({
           notes: notes || null,
         }),
       });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(json.error || `Error ${res.status}`);
+      if (!res.ok) throw new Error(errorMessage(res.status, await readJson(res)));
       setSaved(true);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Error al guardar");
@@ -388,7 +401,7 @@ function OutcomeForm({
         <button
           type="button"
           onClick={() => void save()}
-          disabled={saving}
+          disabled={saving || (leads === "" && bookings === "" && !notes.trim())}
           className="rounded-lg bg-[var(--color-bronze)] px-4 py-2 text-[12px] font-medium text-white hover:bg-[var(--color-bronze-hover)] disabled:opacity-50"
         >
           {saving ? "Guardando…" : "Guardar resultado"}
@@ -423,6 +436,7 @@ export default function PublicidadPage() {
   const [error, setError] = useState<string | null>(null);
   const [pack, setPack] = useState<Pack | null>(null);
   const [rated, setRated] = useState<-1 | 1 | null>(null);
+  const [ratingError, setRatingError] = useState<string | null>(null);
   const [publishedChannels, setPublishedChannels] = useState<Set<ChannelId>>(
     () => new Set(),
   );
@@ -466,6 +480,7 @@ export default function PublicidadPage() {
     setError(null);
     setPack(null);
     setRated(null);
+    setRatingError(null);
     setPublishedChannels(new Set());
     try {
       const res = await fetch("/api/ai/publicidad", {
@@ -477,25 +492,75 @@ export default function PublicidadPage() {
           tone: selectedTone.tone,
           tone_preset: selectedTone.id,
         }),
+        signal: AbortSignal.timeout(70_000),
       });
-      const json = (await res.json()) as Pack;
-      if (!res.ok) throw new Error(json.error || `Error ${res.status}`);
-      setPack(json);
+      const body = await readJson(res);
+      if (!res.ok || !body || body.error || !body.topic) {
+        throw new Error(errorMessage(res.status, body));
+      }
+      setPack(body as Pack);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Error desconocido");
+      if (err instanceof Error && err.name === "TimeoutError") {
+        setError("No hubo respuesta en 70 segundos. Revisa tu conexión e intenta de nuevo.");
+      } else if (err instanceof TypeError) {
+        setError("No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.");
+      } else {
+        setError(err instanceof Error ? err.message : "Error desconocido");
+      }
     } finally {
       setLoading(false);
     }
   }
 
-  const igCaption = pack?.instagram_post
-    ? `${pack.instagram_post.caption || ""}\n\n${(pack.instagram_post.hashtags || []).join(" ")}`
+  // Copied posts carry the disclaimer; the story is too short for it.
+  const igCaption = pack
+    ? joinParts(pack.instagram_post.caption, pack.disclaimer, pack.instagram_post.hashtags.join(" "))
     : "";
+  const articleCopy = pack ? joinParts(pack.articulo_corto, pack.disclaimer) : "";
+  const fbCopy = pack
+    ? joinParts(pack.facebook_post.texto, pack.facebook_post.cta, pack.disclaimer)
+    : "";
+  const eventId = pack?.eventId ?? undefined;
+  const hasStrategy = Boolean(
+    pack &&
+      (pack.estrategia.objetivo ||
+        pack.estrategia.angulo ||
+        pack.estrategia.publico ||
+        pack.estrategia.calendario_sugerido.length),
+  );
+  const hasStory = Boolean(pack?.instagram_historia.texto_pantalla || pack?.instagram_historia.texto_apoyo);
 
   const citationTitles =
     pack?.citations?.map((c) => c.title || "").filter(Boolean) || [];
 
   const publishedList = [...publishedChannels];
+
+  async function sendRating(value: 1 | -1) {
+    if (!pack || rated !== null) return;
+    setRated(value);
+    setRatingError(null);
+    try {
+      const res = await fetch("/api/ai/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({
+          rating: value,
+          source: "publicidad",
+          relatedEventId: eventId,
+          topicOrQuestion: pack.topic,
+          outputPreview: pack.articulo_corto,
+          promptVersion: pack.prompt_version,
+          ...(value === -1 && citationTitles.length
+            ? { downvoted_sources: citationTitles, citationTitles }
+            : {}),
+        }),
+      });
+      if (!res.ok) throw new Error(errorMessage(res.status, await readJson(res)));
+    } catch (err: unknown) {
+      setRated(null);
+      setRatingError(err instanceof Error ? err.message : "No se pudo guardar tu respuesta.");
+    }
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 p-8">
@@ -674,6 +739,19 @@ export default function PublicidadPage() {
             </div>
           )}
 
+          {!!pack.warnings?.length && (
+            <div className="rounded-xl border border-amber-100 bg-amber-50/80 px-4 py-3 text-[12px] text-amber-900">
+              <p className="mb-1 flex items-center gap-1.5 font-medium">
+                <AlertTriangle size={14} className="shrink-0" /> Revisa antes de publicar
+              </p>
+              <ul className="list-disc space-y-0.5 pl-5">
+                {pack.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {publishedList.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/80 px-4 py-2.5 text-[12px] text-emerald-800">
               <CheckCircle2 size={14} className="shrink-0" />
@@ -689,7 +767,7 @@ export default function PublicidadPage() {
             </div>
           )}
 
-          {pack.estrategia && (
+          {hasStrategy && (
             <Card title="Estrategia">
               <div className="space-y-2 text-sm text-slate-700">
                 {pack.estrategia.objetivo && (
@@ -725,8 +803,8 @@ export default function PublicidadPage() {
             {pack.articulo_corto && (
               <Card
                 title="Artículo / newsletter"
-                copyText={pack.articulo_corto}
-                eventId={pack.eventId}
+                copyText={articleCopy}
+                eventId={eventId}
                 channel="articulo"
                 publishedChannels={publishedChannels}
                 onPublished={onPublished}
@@ -765,10 +843,10 @@ export default function PublicidadPage() {
           </div>
 
           <div className="grid gap-5 md:grid-cols-3">
-            {pack.instagram_historia && (
+            {hasStory && (
               <Card
                 title="Historia Instagram"
-                eventId={pack.eventId}
+                eventId={eventId}
                 channel="ig_story"
                 publishedChannels={publishedChannels}
                 onPublished={onPublished}
@@ -791,11 +869,11 @@ export default function PublicidadPage() {
                 </p>
               </Card>
             )}
-            {pack.instagram_post && (
+            {pack.instagram_post.caption && (
               <Card
                 title="Post Instagram"
                 copyText={igCaption}
-                eventId={pack.eventId}
+                eventId={eventId}
                 channel="ig_post"
                 publishedChannels={publishedChannels}
                 onPublished={onPublished}
@@ -804,7 +882,7 @@ export default function PublicidadPage() {
                   {pack.instagram_post.caption}
                 </p>
                 <p className="mt-3 text-[12px] text-slate-500">
-                  {(pack.instagram_post.hashtags || []).join(" ")}
+                  {pack.instagram_post.hashtags.join(" ")}
                 </p>
                 {pack.instagram_post.idea_visual && (
                   <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-[12px] text-slate-500">
@@ -813,14 +891,14 @@ export default function PublicidadPage() {
                 )}
               </Card>
             )}
-            {pack.facebook_post && (
+            {pack.facebook_post.texto && (
               <Card
                 title="Post Facebook"
-                eventId={pack.eventId}
+                eventId={eventId}
                 channel="fb"
                 publishedChannels={publishedChannels}
                 onPublished={onPublished}
-                copyText={`${pack.facebook_post.texto || ""}\n\n${pack.facebook_post.cta || ""}`}
+                copyText={fbCopy}
               >
                 <p className="whitespace-pre-wrap text-sm text-slate-700">
                   {pack.facebook_post.texto}
@@ -850,23 +928,7 @@ export default function PublicidadPage() {
             <button
               type="button"
               disabled={rated !== null}
-              onClick={async () => {
-                setRated(1);
-                await fetch("/api/ai/feedback", {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    ...(await authHeaders()),
-                  },
-                  body: JSON.stringify({
-                    rating: 1,
-                    source: "publicidad",
-                    relatedEventId: pack.eventId,
-                    topicOrQuestion: pack.topic,
-                    outputPreview: pack.articulo_corto,
-                  }),
-                });
-              }}
+              onClick={() => void sendRating(1)}
               className={`rounded-lg border px-2.5 py-1 text-[12px] ${rated === 1 ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
             >
               <ThumbsUp size={12} className="inline" /> Sí
@@ -874,38 +936,17 @@ export default function PublicidadPage() {
             <button
               type="button"
               disabled={rated !== null}
-              onClick={async () => {
-                setRated(-1);
-                await fetch("/api/ai/feedback", {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    ...(await authHeaders()),
-                  },
-                  body: JSON.stringify({
-                    rating: -1,
-                    source: "publicidad",
-                    relatedEventId: pack.eventId,
-                    topicOrQuestion: pack.topic,
-                    outputPreview: pack.articulo_corto,
-                    downvoted_sources: citationTitles.length
-                      ? citationTitles
-                      : undefined,
-                    citationTitles: citationTitles.length
-                      ? citationTitles
-                      : undefined,
-                  }),
-                });
-              }}
+              onClick={() => void sendRating(-1)}
               className={`rounded-lg border px-2.5 py-1 text-[12px] ${rated === -1 ? "border-red-300 bg-red-50 text-red-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
             >
               <ThumbsDown size={12} className="inline" /> No
             </button>
+            {ratingError && <span className="text-[12px] text-red-600">{ratingError}</span>}
           </div>
 
-          {pack.eventId && (
+          {eventId && (
             <OutcomeForm
-              eventId={pack.eventId}
+              eventId={eventId}
               highlight={publishedList.length > 0}
             />
           )}

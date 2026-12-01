@@ -105,7 +105,7 @@ export async function GET(request: Request) {
     const since = sinceIso(days);
 
     const mktSelect =
-      "id, created_at, event_type, topic, prompt_version, model, rating, rating_note, downvoted_sources, output_published, output_draft, outcome_leads, outcome_bookings, meta";
+      "id, created_at, event_type, related_event_id, topic, prompt_version, model, rating, rating_note, downvoted_sources, output_published, output_draft, outcome_leads, outcome_bookings, meta";
 
     let mktQ = supabase
       .from("ai_marketing_events")
@@ -120,7 +120,7 @@ export async function GET(request: Request) {
     let clinQ = supabase
       .from("ai_clinical_events")
       .select(
-        "id, created_at, source, event_type, topic_or_question, prompt_version, model, rating, rating_note, downvoted_sources, output_draft",
+        "id, created_at, source, event_type, related_event_id, topic_or_question, prompt_version, model, rating, rating_note, downvoted_sources, output_draft",
       )
       .order("created_at", { ascending: false })
       .limit(200);
@@ -182,17 +182,30 @@ export async function GET(request: Request) {
     const topics: CountMap = {};
     const downvoted: string[] = [];
 
+    // applyRating and updateMarketingOutcome write each vote or result
+    // twice: on the generate/query row it belongs to, and on a child row
+    // pointing at it. Count it once: from the parent, or from the child
+    // only when it has no parent.
+    const countsOnce = (
+      row: { event_type: string; related_event_id: string | null },
+      childType: "rating" | "outcome",
+    ) => row.event_type !== childType || !row.related_event_id;
+
     for (const row of marketing) {
-      if (row.rating === 1) thumbsUp += 1;
-      if (row.rating === -1) thumbsDown += 1;
+      if (countsOnce(row, "rating")) {
+        if (row.rating === 1) thumbsUp += 1;
+        if (row.rating === -1) thumbsDown += 1;
+      }
       if (row.event_type === "generate") {
         bump(topics, row.topic);
         if (row.output_published) publishedCount += 1;
         else draftOnly += 1;
       }
-      if (typeof row.outcome_leads === "number") totalLeads += row.outcome_leads;
-      if (typeof row.outcome_bookings === "number")
-        totalBookings += row.outcome_bookings;
+      if (countsOnce(row, "outcome")) {
+        if (typeof row.outcome_leads === "number") totalLeads += row.outcome_leads;
+        if (typeof row.outcome_bookings === "number")
+          totalBookings += row.outcome_bookings;
+      }
       if (Array.isArray(row.downvoted_sources)) {
         for (const s of row.downvoted_sources) {
           if (s && downvoted.length < 40) downvoted.push(String(s));
@@ -201,8 +214,10 @@ export async function GET(request: Request) {
     }
 
     for (const row of clinical) {
-      if (row.rating === 1) thumbsUp += 1;
-      if (row.rating === -1) thumbsDown += 1;
+      if (countsOnce(row, "rating")) {
+        if (row.rating === 1) thumbsUp += 1;
+        if (row.rating === -1) thumbsDown += 1;
+      }
       if (row.event_type === "query" || row.event_type === "conclusion") {
         bump(topics, row.topic_or_question);
       }
