@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { clinicTodayIso } from "@/lib/clinicTimezone";
 import { Users, CalendarCheck, TrendingUp, ChevronRight, UserPlus, AlertTriangle, CalendarClock } from "lucide-react";
 import Link from "next/link";
 
@@ -58,25 +59,23 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     async function load() {
-      const today        = new Date().toISOString().split("T")[0];
-      const firstOfMonth = new Date(
-        new Date().getFullYear(),
-        new Date().getMonth(),
-        1,
-      )
-        .toISOString()
-        .split("T")[0];
+      // Clinic dates, not UTC: after 4 pm in Tecate (5 pm in summer) the UTC
+      // date is already tomorrow, which is most of the clinic's evening hours.
+      const today        = clinicTodayIso();
+      const firstOfMonth = `${today.slice(0, 7)}-01`;
 
       const [patientsRes, todayRes, monthRes, futureSlotsRes, recentRes] = await Promise.all([
         supabase.from("patients").select("id", { count: "exact", head: true }),
         supabase
           .from("bookings")
           .select("id", { count: "exact", head: true })
-          .eq("date", today),
+          .eq("date", today)
+          .neq("status", "cancelled"),
         supabase
           .from("bookings")
           .select("id", { count: "exact", head: true })
-          .gte("date", firstOfMonth),
+          .gte("date", firstOfMonth)
+          .neq("status", "cancelled"),
         // How many bookable slots remain — the cron/pg_cron job that
         // regenerates these can fail silently (Supabase plan without
         // pg_cron, a bug, an expired CRON_SECRET); this count is how Katya

@@ -14,8 +14,15 @@ type DayGroup = {
   closeTime: string;
 };
 
+// day_of_week is 0 = Sunday. Ordering Monday-first keeps Saturday and
+// Sunday next to each other, so "Sáb – Dom" prints as one line instead of
+// "Dom" first and "Sáb" last.
+const mondayFirst = (day: number) => (day + 6) % 7;
+
 function buildGroups(days: DayScheduleLike[]): DayGroup[] {
-  const open = days.filter((d) => d.is_open && d.open_time && d.close_time);
+  const open = days
+    .filter((d) => d.is_open && d.open_time && d.close_time)
+    .sort((a, b) => mondayFirst(a.day_of_week) - mondayFirst(b.day_of_week));
   if (open.length === 0) return [];
 
   const groups: DayGroup[] = [];
@@ -30,7 +37,7 @@ function buildGroups(days: DayScheduleLike[]): DayGroup[] {
     const d = open[i];
     const ot = d.open_time!.slice(0, 5);
     const ct = d.close_time!.slice(0, 5);
-    if (d.day_of_week === cur.endDay + 1 && ot === cur.openTime && ct === cur.closeTime) {
+    if (mondayFirst(d.day_of_week) === mondayFirst(cur.endDay) + 1 && ot === cur.openTime && ct === cur.closeTime) {
       cur.endDay = d.day_of_week;
     } else {
       groups.push(cur);

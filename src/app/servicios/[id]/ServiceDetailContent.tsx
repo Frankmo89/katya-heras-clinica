@@ -90,12 +90,14 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
   const c    = COPY[lang];
   const hero = detail.hero[lang];
   const price = Number(svc.price.replace(/,/g, ""));
+  const bookHref = `/reservar?service=${encodeURIComponent(svc.id)}`;
+  const galleryImages = (detail.galleryImages ?? []).filter(Boolean).slice(0, 5);
 
   return (
     <div>
 
       {/* ── Breadcrumb ─────────────────────────────────────────────────── */}
-      <div className="mx-auto max-w-[1200px] px-8 pb-2 pt-6">
+      <div className="mx-auto max-w-[1200px] px-5 pb-2 pt-6 md:px-8">
         <Link
           href="/servicios"
           className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-bronze)]"
@@ -107,7 +109,7 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
 
       {/* ── Hero ───────────────────────────────────────────────────────── */}
       <section className="pb-20 pt-10">
-        <div className="mx-auto grid max-w-[1200px] grid-cols-1 items-center gap-16 px-8 md:grid-cols-[1.15fr_1fr]">
+        <div className="mx-auto grid max-w-[1200px] grid-cols-1 items-center gap-10 px-5 md:gap-16 md:px-8 md:grid-cols-[1.15fr_1fr]">
 
           {/* Left — copy */}
           <div>
@@ -145,12 +147,12 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
             <div className="flex flex-wrap items-center gap-4">
               <Button
                 variant="primary"
-                href="/reservar"
+                href={bookHref}
                 icon={<Clock size={14} strokeWidth={1.5} />}
               >
                 {c.bookCta}
               </Button>
-              <Button variant="ghost" href="/reservar">
+              <Button variant="ghost" href={bookHref}>
                 {c.availCta}
               </Button>
             </div>
@@ -207,7 +209,7 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
 
       {/* ── Timeline ───────────────────────────────────────────────────── */}
       <section className="bg-[var(--color-background-soft)] py-20">
-        <div className="mx-auto max-w-[1200px] px-8">
+        <div className="mx-auto max-w-[1200px] px-5 md:px-8">
           <div className="mb-12 max-w-[560px]">
             <p className="mb-4 text-xs uppercase tracking-[0.2em] text-[var(--color-bronze)]">
               {c.timelineLabel}
@@ -224,7 +226,7 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
             {detail.timeline.map((row, i) => (
               <li
                 key={i}
-                className={`grid grid-cols-[120px_1fr] items-baseline gap-8 py-6 border-t border-[rgba(30,41,59,0.08)] ${
+                className={`grid grid-cols-1 items-baseline gap-2 py-6 border-t border-[rgba(30,41,59,0.08)] sm:grid-cols-[120px_1fr] sm:gap-8 ${
                   i === detail.timeline.length - 1 ? "border-b" : ""
                 }`}
               >
@@ -247,7 +249,7 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
 
       {/* ── For whom / Not for ─────────────────────────────────────────── */}
       <section className="py-20">
-        <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-8 md:grid-cols-2">
+        <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-5 md:px-8 md:grid-cols-2">
 
           {/* For whom — tinted card */}
           <div className={`rounded-2xl p-10 ${toneBgClass[svc.tone]}`}>
@@ -295,9 +297,10 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
         </div>
       </section>
 
-      {/* ── Gallery ────────────────────────────────────────────────────── */}
+      {/* ── Gallery (hidden until the service has photos) ──────────────── */}
+      {galleryImages.length > 0 && (
       <section className="bg-[var(--color-background-soft)] py-20">
-        <div className="mx-auto max-w-[1200px] px-8">
+        <div className="mx-auto max-w-[1200px] px-5 md:px-8">
           <div className="mb-8">
             <p className="mb-3.5 text-xs uppercase tracking-[0.2em] text-[var(--color-bronze)]">
               {c.spaceLabel}
@@ -307,22 +310,16 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
             </h2>
           </div>
 
-          <div className="grid grid-cols-[2fr_1fr_1fr] grid-rows-[200px_200px] gap-3.5">
-            {["#EFE8E1", "#E8EBF0", "#E4EDE4", "#E8EBF0", "#EFE8E1"].map((fallbackColor, i) => {
-              const image = detail.galleryImages?.[i];
-              return (
-                <div
-                  key={i}
-                  className={`overflow-hidden rounded-2xl ${i === 0 ? "row-span-2" : ""}`}
-                  style={image ? undefined : { backgroundColor: fallbackColor }}
-                >
-                  {image && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={image} alt="" className="h-full w-full object-cover" />
-                  )}
-                </div>
-              );
-            })}
+          <div className="grid auto-rows-[160px] grid-cols-2 gap-3 md:grid-cols-[2fr_1fr_1fr] md:grid-rows-[200px_200px] md:gap-3.5">
+            {galleryImages.map((image, i) => (
+              <div
+                key={image}
+                className={`overflow-hidden rounded-2xl ${i === 0 ? "col-span-2 md:col-span-1 md:row-span-2" : ""}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={image} alt="" className="h-full w-full object-cover" />
+              </div>
+            ))}
           </div>
 
           <p className="mt-4 text-center text-[13px] italic text-[var(--color-text-muted)]">
@@ -330,10 +327,11 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
           </p>
         </div>
       </section>
+      )}
 
       {/* ── FAQ ────────────────────────────────────────────────────────── */}
       <section className="py-20">
-        <div className="mx-auto max-w-[820px] px-8">
+        <div className="mx-auto max-w-[820px] px-5 md:px-8">
           <p className="mb-3.5 text-xs uppercase tracking-[0.2em] text-[var(--color-bronze)]">
             {c.faqLabel}
           </p>
@@ -346,18 +344,18 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
 
       {/* ── Final CTA ──────────────────────────────────────────────────── */}
       <section className="bg-[var(--color-background-soft)] py-20">
-        <div className="mx-auto max-w-[680px] px-8 text-center">
+        <div className="mx-auto max-w-[680px] px-5 text-center md:px-8">
           <h2 className="mb-6 font-serif text-4xl font-light leading-[1.1] text-[var(--color-text)] lg:text-5xl">
             {c.ctaHead1}{" "}
             <em className="not-italic text-[var(--color-bronze)]">{c.ctaAccent}</em>{" "}
             {c.ctaHead2}
           </h2>
           <p className="mb-8 text-[17px] leading-[1.6] text-[var(--color-text-muted)]">
-            {svc[lang].name} · {svc.duration} minutos · <ServicePriceDisplay price={price} />
+            {svc[lang].name} · {svc.duration} min · <ServicePriceDisplay price={price} />
           </p>
           <Button
             variant="primary"
-            href="/reservar"
+            href={bookHref}
             icon={<Clock size={14} strokeWidth={1.5} />}
           >
             {c.ctaBook}
@@ -370,7 +368,7 @@ export function ServiceDetailContent({ svc, detail, relatedServices, serviceInde
 
       {/* ── Related services ───────────────────────────────────────────── */}
       <section className="py-20">
-        <div className="mx-auto max-w-[1200px] px-8">
+        <div className="mx-auto max-w-[1200px] px-5 md:px-8">
           <p className="mb-3.5 text-xs uppercase tracking-[0.2em] text-[var(--color-bronze)]">
             {c.relatedLabel}
           </p>

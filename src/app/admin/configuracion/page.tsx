@@ -1053,7 +1053,7 @@ export default function ConfiguracionPage() {
         <div className="rounded-3xl bg-white border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.06)] p-6 mb-5">
           <h3 className="text-sm font-semibold text-slate-700 mb-1">Bloquear horario específico</h3>
           <p className="text-xs text-[var(--color-text-muted)] mb-4">
-            Bloquea una hora concreta dentro de un día habilado (ej. reservas ya ocupadas, pausa).
+            Bloquea una hora concreta dentro de un día habilitado (ej. reservas ya ocupadas, pausa).
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>

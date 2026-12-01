@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { parseDateOnly } from "@/lib/clinicTimezone";
 import { authHeaders } from "@/lib/authFetch";
 import { OsteoRagConsult } from "@/components/admin/OsteoRagConsult";
 
@@ -66,11 +67,21 @@ interface PhysicalEvaluation {
 // ── Helpers ────────────────────────────────────────────────────────────────
 function calcAge(birthDate: string): number {
   const today = new Date();
-  const birth = new Date(birthDate);
+  const birth = parseDateOnly(birthDate);
   let age = today.getFullYear() - birth.getFullYear();
   const m = today.getMonth() - birth.getMonth();
   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
   return age;
+}
+
+// Birth dates are date-only ("YYYY-MM-DD"); new Date() would read them as
+// UTC midnight and show the day before.
+function formatBirthDate(isoDate: string) {
+  return parseDateOnly(isoDate).toLocaleDateString("es-ES", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 function formatDate(iso: string) {
@@ -352,7 +363,7 @@ export default function PacienteDetailPage() {
                 )}
                 {p.birth_date && (
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-500">
-                    {formatDate(p.birth_date)}
+                    {formatBirthDate(p.birth_date)}
                   </span>
                 )}
                 {p.sex && (

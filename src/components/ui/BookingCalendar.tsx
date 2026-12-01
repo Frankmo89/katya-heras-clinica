@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useLanguage } from "@/context/LanguageContext";
+import { useClinicSettings } from "@/context/ClinicSettingsContext";
 import { CLINIC_TIMEZONE } from "@/lib/clinicTimezone";
 
 /** IANA zone for Tecate, B.C. (no America/Tecate exists). */
@@ -56,6 +57,30 @@ function clinicLocalIsoDate(d: Date): string {
 function clinicLocalTimeLabel(d: Date): string {
   const { hour, minute } = clinicLocalParts(d);
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+// What the visitor reads: 24h for Spanish ("15:00"), 12h for English
+// ("3:00 PM") — San Diego visitors expect the US format.
+const enTimeFmt = new Intl.DateTimeFormat("en-US", {
+  timeZone: TZ,
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+function clinicTimeDisplay(d: Date, lang: "es" | "en"): string {
+  return lang === "en" ? enTimeFmt.format(d) : clinicLocalTimeLabel(d);
+}
+
+// Earliest bookable instant: now + the clinic's minimum notice
+// (booking_settings.min_hours_advance). Slots before it are hidden, so a
+// patient never picks a time that already passed or is too soon.
+function earliestBookableIso(minHoursAdvance: number): string {
+  const hours = Number.isFinite(minHoursAdvance) && minHoursAdvance > 0 ? minHoursAdvance : 0;
+  return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+}
+
+function laterIso(a: string, b: string): string {
+  return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
 }
 
 // Builds a Date whose LOCAL getters (getFullYear, getHours, toLocaleDateString...)
@@ -138,6 +163,8 @@ interface BookingCalendarProps {
 
 export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: BookingCalendarProps) {
   const { lang } = useLanguage();
+  const { bookingSettings } = useClinicSettings();
+  const minHoursAdvance = bookingSettings.min_hours_advance;
 
   const today = useMemo(() => clinicLocalParts(new Date()), []);
   const horizon = useMemo(() => {
@@ -174,7 +201,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
           .from("available_slots")
           .select("id, start_time")
           .eq("service_id", serviceId)
-          .gte("start_time", startIso)
+          .gte("start_time", laterIso(startIso, earliestBookableIso(minHoursAdvance)))
           .lt("start_time", endIso)
           .order("start_time")
           .limit(1);
@@ -200,7 +227,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serviceId]);
+  }, [serviceId, minHoursAdvance]);
 
   // ── Load slots for whichever month is currently on screen ──────────────
   useEffect(() => {
@@ -213,7 +240,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
         .from("available_slots")
         .select("id, start_time")
         .eq("service_id", serviceId)
-        .gte("start_time", startIso)
+        .gte("start_time", laterIso(startIso, earliestBookableIso(minHoursAdvance)))
         .lt("start_time", endIso)
         .order("start_time");
 
@@ -241,7 +268,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
     return () => {
       cancelled = true;
     };
-  }, [serviceId, visibleYear, visibleMonth0]);
+  }, [serviceId, visibleYear, visibleMonth0, minHoursAdvance]);
 
   useEffect(() => {
     if (!pendingFocus) return;
@@ -367,8 +394,9 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
     const displayDate = clinicLocalAsBrowserDate(new Date(row.start_time));
     const displayTime = clinicLocalTimeLabel(new Date(row.start_time));
     onSelectSlot({ id: row.id, startIso: row.start_time, displayDate, displayTime });
+    const spoken = clinicTimeDisplay(new Date(row.start_time), lang);
     setAnnounce(
-      lang === "es" ? `Hora seleccionada: ${displayTime}` : `Selected time: ${displayTime}`
+      lang === "es" ? `Hora seleccionada: ${spoken}` : `Selected time: ${spoken}`
     );
   };
 
@@ -400,7 +428,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
           onClick={() => goToMonth(addMonths(visibleYear, visibleMonth0, -1).year, addMonths(visibleYear, visibleMonth0, -1).month0, 1)}
           disabled={!canGoPrev}
           aria-label={lang === "es" ? "Mes anterior" : "Previous month"}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text)] transition-colors hover:bg-[var(--color-background-soft)] disabled:opacity-25 disabled:hover:bg-transparent"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text)] transition-colors hover:bg-[var(--color-background-soft)] disabled:opacity-25 disabled:hover:bg-transparent"
         >
           <ChevronLeft size={16} strokeWidth={1.5} />
         </button>
@@ -412,7 +440,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
           onClick={() => goToMonth(nextMonth.year, nextMonth.month0, 1)}
           disabled={!canGoNext}
           aria-label={lang === "es" ? "Mes siguiente" : "Next month"}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text)] transition-colors hover:bg-[var(--color-background-soft)] disabled:opacity-25 disabled:hover:bg-transparent"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text)] transition-colors hover:bg-[var(--color-background-soft)] disabled:opacity-25 disabled:hover:bg-transparent"
         >
           <ChevronRight size={16} strokeWidth={1.5} />
         </button>
@@ -475,6 +503,13 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
 
       {/* ── Times for the selected day ───────────────────────────────── */}
       <div className="mt-5">
+        {!isLoading && selectedDaySlots.length > 0 && (
+          <p className="mb-3 text-xs text-[var(--color-text-muted)]">
+            {lang === "es"
+              ? "Horario de Tecate (hora del Pacífico, igual que San Diego)."
+              : "Times are Tecate time (Pacific Time, same as San Diego)."}
+          </p>
+        )}
         {isLoading ? (
           <div className="flex flex-wrap gap-2">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -501,6 +536,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
                         <TimeButton
                           key={row.id}
                           row={row}
+                          lang={lang}
                           selected={selectedSlotId === row.id}
                           onPick={handlePickTime}
                         />
@@ -513,7 +549,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
         ) : (
           <div className="flex flex-wrap gap-2">
             {selectedDaySlots.map((row) => (
-              <TimeButton key={row.id} row={row} selected={selectedSlotId === row.id} onPick={handlePickTime} />
+              <TimeButton key={row.id} row={row} lang={lang} selected={selectedSlotId === row.id} onPick={handlePickTime} />
             ))}
           </div>
         )}
@@ -529,14 +565,16 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
 
 function TimeButton({
   row,
+  lang,
   selected,
   onPick,
 }: {
   row: SlotRow;
+  lang: "es" | "en";
   selected: boolean;
   onPick: (row: SlotRow) => void;
 }) {
-  const label = clinicLocalTimeLabel(new Date(row.start_time));
+  const label = clinicTimeDisplay(new Date(row.start_time), lang);
   return (
     <button
       type="button"

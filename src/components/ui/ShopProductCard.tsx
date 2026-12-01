@@ -23,12 +23,13 @@ interface ShopProductCardProps {
 
 /** Product photo, falling back to a tinted monogram when there's no image. */
 function ProductMedia({ p, initial, className }: { p: ShopProduct; initial: string; className: string }) {
+  const { lang } = useLanguage();
   const swatch = toneVar[p.tone];
   if (p.images[0]) {
     return (
       <div className={`${className} overflow-hidden`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={p.images[0]} alt={p.name.es} className="h-full w-full object-cover" />
+        <img src={p.images[0]} alt={p.name[lang]} className="h-full w-full object-cover" />
       </div>
     );
   }
