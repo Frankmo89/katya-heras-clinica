@@ -5,6 +5,27 @@
 
 const DEFAULT_BASE = "https://osteorag.alonsosky617.workers.dev";
 const USER_AGENT = "KatyaClinica/1.0";
+/** Longest wait for each login step (config, token). */
+const AUTH_STEP_TIMEOUT_MS = 8_000;
+
+/** Parses a JSON body; returns null for HTML error pages or bad JSON. */
+export function parseJsonSafe(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function str(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
 
 /** Simple in-memory token cache (warm serverless instances). */
 let cached: { token: string; expMs: number; email: string } | null = null;
@@ -64,10 +85,21 @@ export async function getOsteoBearer(
       return { ok: true, token: cached.token };
     }
 
-    const cfgRes = await fetch(`${base}/api/config`, {
-      headers: { Accept: "application/json", "User-Agent": USER_AGENT },
-      cache: "no-store",
-    });
+    let cfgRes: Response;
+    try {
+      cfgRes = await fetch(`${base}/api/config`, {
+        headers: { Accept: "application/json", "User-Agent": USER_AGENT },
+        cache: "no-store",
+        signal: AbortSignal.timeout(AUTH_STEP_TIMEOUT_MS),
+      });
+    } catch (err) {
+      logEnvPresence();
+      return {
+        ok: false,
+        error: `OsteoRAG /api/config no respondió (${err instanceof Error ? err.name : "error"}).`,
+        status: 504,
+      };
+    }
     if (!cfgRes.ok) {
       logEnvPresence();
       return {
@@ -76,12 +108,9 @@ export async function getOsteoBearer(
         status: 502,
       };
     }
-    const cfg = (await cfgRes.json()) as {
-      supabaseUrl?: string;
-      supabaseAnonKey?: string;
-    };
-    const supabaseUrl = (cfg.supabaseUrl || "").replace(/\/$/, "");
-    const anon = cfg.supabaseAnonKey || "";
+    const cfg = asRecord(parseJsonSafe(await cfgRes.text()));
+    const supabaseUrl = str(cfg.supabaseUrl).replace(/\/$/, "");
+    const anon = str(cfg.supabaseAnonKey);
     if (!supabaseUrl || !anon) {
       logEnvPresence();
       return {
@@ -91,9 +120,9 @@ export async function getOsteoBearer(
       };
     }
 
-    const authRes = await fetch(
-      `${supabaseUrl}/auth/v1/token?grant_type=password`,
-      {
+    let authRes: Response;
+    try {
+      authRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -102,35 +131,38 @@ export async function getOsteoBearer(
           "User-Agent": USER_AGENT,
         },
         body: JSON.stringify({ email, password }),
-      },
-    );
-    const authJson = (await authRes.json()) as {
-      access_token?: string;
-      expires_in?: number;
-      error_description?: string;
-      msg?: string;
-      error?: string;
-    };
-    if (!authRes.ok || !authJson.access_token) {
+        signal: AbortSignal.timeout(AUTH_STEP_TIMEOUT_MS),
+      });
+    } catch (err) {
+      logEnvPresence();
+      return {
+        ok: false,
+        error: `Login OsteoRAG no respondió (${err instanceof Error ? err.name : "error"}).`,
+        status: 504,
+      };
+    }
+    const authJson = asRecord(parseJsonSafe(await authRes.text()));
+    const accessToken = str(authJson.access_token);
+    if (!authRes.ok || !accessToken) {
       logEnvPresence();
       return {
         ok: false,
         error:
-          authJson.error_description ||
-          authJson.msg ||
-          authJson.error ||
+          str(authJson.error_description) ||
+          str(authJson.msg) ||
+          str(authJson.error) ||
           "Login OsteoRAG falló (email/password).",
         status: 401,
       };
     }
 
-    const expiresIn = Number(authJson.expires_in || 3600);
+    const expiresIn = Number(authJson.expires_in) || 3600;
     cached = {
-      token: authJson.access_token,
+      token: accessToken,
       email,
       expMs: Date.now() + expiresIn * 1000,
     };
-    return { ok: true, token: authJson.access_token };
+    return { ok: true, token: accessToken };
   }
 
   if (basicUser && basicPass) {

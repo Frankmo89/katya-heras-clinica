@@ -83,6 +83,15 @@ export async function POST(request: Request) {
       );
     }
 
+    // Also hide the rating / publish / outcome rows that point at them, or
+    // Insights keeps counting a hidden campaign.
+    const { error: childError } = await supabase
+      .from("ai_marketing_events")
+      .update({ hidden_at: now })
+      .in("related_event_id", eventIds)
+      .is("hidden_at", null);
+    if (childError) console.warn("publicidad/hide children", childError.message);
+
     const updated = (data || []).length;
     return NextResponse.json({ ok: true, updated, eventIds: (data || []).map((r) => r.id) });
   } catch (err) {
