@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { useClinicSettings } from "@/context/ClinicSettingsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatPrice, type Currency } from "@/lib/format";
+import { resolveMapsUrl } from "@/lib/clinicSettings";
 import { BookingCalendar, type PickedSlot } from "@/components/ui/BookingCalendar";
 
 const UNAVAILABLE_SERVICE_NOTE = {
@@ -52,7 +53,7 @@ function StepIndicator({
 
 // ── Shared input class ────────────────────────────────────────────────────
 const fieldCls =
-  "w-full rounded-xl border border-[rgba(30,41,59,0.12)] bg-[var(--color-background)] px-4 py-3 font-sans text-[15px] text-[var(--color-text)] transition-colors focus:border-[var(--color-bronze)] focus:outline-none";
+  "w-full rounded-xl border border-[rgba(30,41,59,0.12)] bg-[var(--color-background)] px-4 py-3 font-sans text-base text-[var(--color-text)] transition-colors focus:border-[var(--color-bronze)] focus:outline-none";
 // ── WhatsApp deep-link builder ───────────────────────────────────────────────
 // This message is composed on the PATIENT's phone and sent BY them, so it
 // goes out in whichever language they booked in — unlike the internal
@@ -121,7 +122,7 @@ function ReservarPageContent() {
 
   // The picked slot, straight from BookingCalendar — its startIso is the
   // authoritative value handed to confirm_booking; displayDate/displayTime
-  // are Tijuana wall-clock, safe for the browser-local display code below.
+  // are clinic (Tecate) wall-clock, safe for the browser-local display code below.
   const [selectedSlot, setSelectedSlot] = useState<PickedSlot | null>(null);
 
   const [cancelConfirm, setCancelConfirm] = useState(false);
@@ -186,6 +187,14 @@ function ReservarPageContent() {
   // have a Spanish translation filled in.
   const svcCopy = svc ? (lang === "es" ? svc.es : svc.en) : null;
 
+  // Same shape check the database applies to new bookings
+  // (bookings_patient_email_format, migration 0041), so the patient sees
+  // a hint here instead of a generic error after pressing Confirm.
+  const emailLooksInvalid =
+    email.trim() !== "" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const detailsComplete =
+    name.trim() !== "" && phone.trim() !== "" && email.trim() !== "" && !emailLooksInvalid;
+
   // Generate an .ics file in-memory and trigger download.
   // RFC 5545 minimal — works with Apple Calendar, Google, Outlook.
   const downloadIcs = () => {
@@ -231,7 +240,7 @@ function ReservarPageContent() {
   //
   // p_slot_start is the exact start_time ISO string from the picked slot
   // (selectedSlot.startIso), not a client-rebuilt Date from `date` + `time`
-  // — those two are display strings derived from BookingCalendar's Tijuana
+  // — those two are display strings derived from BookingCalendar's clinic-local
   // conversion and are only ever used for on-screen display downstream.
   const handleConfirm = async () => {
     if (!selectedSlot || !date || !time || !name.trim() || !email.trim() || !phone.trim() || !svc) return;
@@ -541,54 +550,72 @@ function ReservarPageContent() {
         {step === 3 && svc && (
           <div className="rounded-2xl bg-[var(--color-background)] p-6 md:p-10 shadow-[var(--shadow-sm)]">
             <h2 className="mb-7 font-serif text-[24px] font-normal text-[var(--color-text)]">
-              Tus datos
+              {lang === "es" ? "Tus datos" : "Your details"}
             </h2>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
-                  Nombre
+                <label htmlFor="booking-name" className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
+                  {lang === "es" ? "Nombre" : "Name"}
                 </label>
                 <input
+                  id="booking-name"
+                  name="name"
+                  autoComplete="name"
+                  maxLength={120}
                   className={fieldCls}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Cómo te llamas"
+                  placeholder={lang === "es" ? "Cómo te llamas" : "Your full name"}
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
-                  Teléfono
+                <label htmlFor="booking-phone" className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
+                  {lang === "es" ? "Teléfono" : "Phone"}
                 </label>
                 <input
+                  id="booking-phone"
+                  name="tel"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={30}
                   className={fieldCls}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+52 664 ..."
+                  placeholder={lang === "es" ? "+52 665 ..." : "+1 619 ... or +52 665 ..."}
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
+                <label htmlFor="booking-email" className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
                   Email
                 </label>
                 <input
-                  className={fieldCls}
+                  id="booking-email"
+                  name="email"
                   type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  maxLength={254}
+                  className={fieldCls}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="hola@ejemplo.mx"
+                  placeholder={lang === "es" ? "hola@ejemplo.mx" : "hello@example.com"}
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
-                  Notas para la sesión
+                <label htmlFor="booking-notes" className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
+                  {lang === "es" ? "Notas para la sesión" : "Notes for your session"}
                 </label>
                 <textarea
+                  id="booking-notes"
+                  name="notes"
+                  maxLength={1000}
                   className={fieldCls}
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Cuéntanos qué te trae por aquí…"
+                  placeholder={lang === "es" ? "Cuéntanos qué te trae por aquí…" : "Tell us what brings you in…"}
                 />
               </div>
             </div>
@@ -603,7 +630,7 @@ function ReservarPageContent() {
                   {date && (
                     <span className="inline-flex items-center gap-1.5">
                       <Calendar size={13} strokeWidth={1.5} />
-                      {date.toLocaleDateString("es-MX", {
+                      {date.toLocaleDateString(lang === "es" ? "es-MX" : "en-US", {
                         weekday: "long",
                         day: "numeric",
                         month: "long",
@@ -623,8 +650,8 @@ function ReservarPageContent() {
               </p>
             </div>
 
-            <div className="mt-8 flex justify-between">
-              <Button variant="secondary" onClick={() => setStep(2)}>Volver</Button>
+            <div className="mt-8 flex justify-between gap-4">
+              <Button variant="secondary" onClick={() => setStep(2)}>{lang === "es" ? "Volver" : "Back"}</Button>
               <div className="flex flex-col items-end gap-3">
                 {error && (
                   <div className="flex max-w-[400px] items-start gap-3 rounded-xl bg-[var(--color-surface-pink)] px-5 py-4 text-right">
@@ -636,7 +663,7 @@ function ReservarPageContent() {
                 <Button
                   variant="primary"
                   onClick={handleConfirm}
-                  disabled={loading || !name.trim() || !email.trim() || !phone.trim()}
+                  disabled={loading || !detailsComplete}
                   icon={
                     loading ? (
                       <svg
@@ -655,8 +682,21 @@ function ReservarPageContent() {
                     )
                   }
                 >
-                  {loading ? "Confirmando…" : "Confirmar reserva"}
+                  {loading
+                    ? lang === "es" ? "Confirmando…" : "Confirming…"
+                    : lang === "es" ? "Confirmar reserva" : "Confirm booking"}
                 </Button>
+                {!loading && !detailsComplete && (
+                  <p className="max-w-[260px] text-right text-[13px] leading-[1.5] text-[var(--color-text-muted)]">
+                    {emailLooksInvalid
+                      ? lang === "es"
+                        ? "Revisa tu email; parece incompleto."
+                        : "Check your email; it looks incomplete."
+                      : lang === "es"
+                        ? "Escribe tu nombre, teléfono y email para confirmar."
+                        : "Enter your name, phone and email to confirm."}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -787,7 +827,7 @@ function ReservarPageContent() {
                     {clinicInfo.physical_address}
                   </p>
                   <a
-                    href={resolveMapsHref(clinicInfo.maps_url, clinicInfo.physical_address)}
+                    href={resolveMapsUrl(clinicInfo.maps_url, clinicInfo.physical_address)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-1 inline-flex items-center gap-1.5 text-[13px] tracking-[0.04em] text-[var(--color-bronze)] transition-colors hover:text-[var(--color-bronze-hover)]"
@@ -829,7 +869,7 @@ function ReservarPageContent() {
                       })}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#25D366] px-6 py-2.5 font-sans text-sm uppercase tracking-widest text-white shadow-sm transition-all duration-200 hover:bg-[#1DA851]"
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[var(--color-whatsapp)] px-6 py-2.5 font-sans text-sm uppercase tracking-widest text-white shadow-sm transition-all duration-200 hover:bg-[var(--color-whatsapp-hover)]"
                     >
                       <MessageCircle size={14} strokeWidth={1.5} />
                       <span>Confirmar por WhatsApp</span>
@@ -959,15 +999,6 @@ function ReservarPageContent() {
     </div>
   );
 }
-
-/** Prefer a real http(s) Maps URL; fall back to a Google search for the address.
- *  clinic_settings.maps_url sometimes holds a raw street address (not a URL). */
-function resolveMapsHref(mapsUrl: string, address: string): string {
-  const trimmed = (mapsUrl ?? "").trim();
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address || trimmed)}`;
-}
-
 
 export default function ReservarPage() {
   return (

@@ -25,9 +25,21 @@ export default function AdminLoginPage() {
     if (authError) {
       setError("Credenciales incorrectas. Verifica tu correo y contraseña.");
       setLoading(false);
-    } else {
-      router.push("/admin");
+      return;
     }
+
+    // A valid password is not enough: the account must be on the staff
+    // allowlist (public.staff_users). Otherwise proxy.ts would bounce the
+    // user straight back here with no explanation.
+    const { data: isStaff, error: staffError } = await supabase.rpc("is_clinic_admin");
+    if (staffError || isStaff !== true) {
+      await supabase.auth.signOut();
+      setError("Esta cuenta no tiene acceso al panel clínico.");
+      setLoading(false);
+      return;
+    }
+
+    router.push("/admin");
   }
 
   return (
@@ -62,7 +74,7 @@ export default function AdminLoginPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@kayaheras.com"
+              placeholder="katya@katyaheras.app"
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-[var(--color-text)] placeholder:text-slate-300 outline-none transition focus:border-[var(--color-bronze)] focus:bg-white focus:ring-2 focus:ring-[rgba(192,138,94,0.18)]"
             />
           </div>

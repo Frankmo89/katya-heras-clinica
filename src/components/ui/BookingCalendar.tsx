@@ -4,27 +4,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useLanguage } from "@/context/LanguageContext";
+import { useClinicSettings } from "@/context/ClinicSettingsContext";
+import { CLINIC_TIMEZONE } from "@/lib/clinicTimezone";
 
-const TZ = "America/Tijuana";
+/** IANA zone for Tecate, B.C. (no America/Tecate exists). */
+const TZ = CLINIC_TIMEZONE;
 const HORIZON_DAYS = 60; // must match generate_available_slots()'s call range
 const GROUP_THRESHOLD = 8; // group into Mañana/Tarde/Noche past this many slots/day
 
 export type PickedSlot = {
   id: string;
   startIso: string;
-  /** Tijuana wall-clock date/time, expressed as a browser-local Date so
+  /** Clinic (Tecate) wall-clock date/time, expressed as a browser-local Date so
    *  existing display code (toLocaleDateString, setHours, etc.) reads back
-   *  the correct Tijuana numbers regardless of the visitor's own timezone. */
+   *  the correct clinic-local numbers regardless of the visitor's own timezone. */
   displayDate: Date;
-  displayTime: string; // "HH:MM", Tijuana
+  displayTime: string; // "HH:MM", clinic local (Tecate)
 };
 
 type SlotRow = { id: string; start_time: string };
 
-// ── Tijuana timezone helpers ────────────────────────────────────────────
+// ── Clinic local (Tecate) timezone helpers ───────────────────────────────
 // No date library in this project — Intl.DateTimeFormat with an explicit
 // timeZone is enough for the wall-clock extraction we need here.
-function tijuanaParts(d: Date) {
+function clinicLocalParts(d: Date) {
   const fmt = new Intl.DateTimeFormat("en-US", {
     timeZone: TZ,
     year: "numeric",
@@ -46,25 +49,49 @@ function tijuanaParts(d: Date) {
   };
 }
 
-function tijuanaIsoDate(d: Date): string {
-  const { year, month, day } = tijuanaParts(d);
+function clinicLocalIsoDate(d: Date): string {
+  const { year, month, day } = clinicLocalParts(d);
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function tijuanaTimeLabel(d: Date): string {
-  const { hour, minute } = tijuanaParts(d);
+function clinicLocalTimeLabel(d: Date): string {
+  const { hour, minute } = clinicLocalParts(d);
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+// What the visitor reads: 24h for Spanish ("15:00"), 12h for English
+// ("3:00 PM") — San Diego visitors expect the US format.
+const enTimeFmt = new Intl.DateTimeFormat("en-US", {
+  timeZone: TZ,
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+function clinicTimeDisplay(d: Date, lang: "es" | "en"): string {
+  return lang === "en" ? enTimeFmt.format(d) : clinicLocalTimeLabel(d);
+}
+
+// Earliest bookable instant: now + the clinic's minimum notice
+// (booking_settings.min_hours_advance). Slots before it are hidden, so a
+// patient never picks a time that already passed or is too soon.
+function earliestBookableIso(minHoursAdvance: number): string {
+  const hours = Number.isFinite(minHoursAdvance) && minHoursAdvance > 0 ? minHoursAdvance : 0;
+  return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+}
+
+function laterIso(a: string, b: string): string {
+  return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
+}
+
 // Builds a Date whose LOCAL getters (getFullYear, getHours, toLocaleDateString...)
-// return the Tijuana wall-clock numbers, regardless of the browser's own
+// return the clinic (Tecate) wall-clock numbers, regardless of the browser's own
 // timezone — for display-only use, never for instant/arithmetic.
-function tijuanaAsLocalDate(d: Date): Date {
-  const { year, month, day, hour, minute } = tijuanaParts(d);
+function clinicLocalAsBrowserDate(d: Date): Date {
+  const { year, month, day, hour, minute } = clinicLocalParts(d);
   return new Date(year, month - 1, day, hour, minute, 0, 0);
 }
 
-// UTC query window for a given Tijuana calendar month, padded a day on each
+// UTC query window for a given clinic-local calendar month, padded a day on each
 // side so no row near the boundary is missed regardless of DST offset (-7/-8).
 // Rows outside the target month are discarded client-side after fetching.
 function monthQueryRangeUtc(year: number, month0: number) {
@@ -136,12 +163,14 @@ interface BookingCalendarProps {
 
 export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: BookingCalendarProps) {
   const { lang } = useLanguage();
+  const { bookingSettings } = useClinicSettings();
+  const minHoursAdvance = bookingSettings.min_hours_advance;
 
-  const today = useMemo(() => tijuanaParts(new Date()), []);
+  const today = useMemo(() => clinicLocalParts(new Date()), []);
   const horizon = useMemo(() => {
     const d = new Date();
     d.setUTCDate(d.getUTCDate() + HORIZON_DAYS);
-    return tijuanaParts(d);
+    return clinicLocalParts(d);
   }, []);
 
   const [visibleYear, setVisibleYear] = useState(today.year);
@@ -172,14 +201,14 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
           .from("available_slots")
           .select("id, start_time")
           .eq("service_id", serviceId)
-          .gte("start_time", startIso)
+          .gte("start_time", laterIso(startIso, earliestBookableIso(minHoursAdvance)))
           .lt("start_time", endIso)
           .order("start_time")
           .limit(1);
 
         if (cancelled) return;
         if (!error && data && data.length > 0) {
-          const iso = tijuanaIsoDate(new Date(data[0].start_time));
+          const iso = clinicLocalIsoDate(new Date(data[0].start_time));
           const [y, m] = iso.split("-").map(Number);
           setVisibleYear(y);
           setVisibleMonth0(m - 1);
@@ -198,7 +227,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serviceId]);
+  }, [serviceId, minHoursAdvance]);
 
   // ── Load slots for whichever month is currently on screen ──────────────
   useEffect(() => {
@@ -211,7 +240,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
         .from("available_slots")
         .select("id, start_time")
         .eq("service_id", serviceId)
-        .gte("start_time", startIso)
+        .gte("start_time", laterIso(startIso, earliestBookableIso(minHoursAdvance)))
         .lt("start_time", endIso)
         .order("start_time");
 
@@ -225,7 +254,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
 
       const map = new Map<string, SlotRow[]>();
       for (const row of data ?? []) {
-        const iso = tijuanaIsoDate(new Date(row.start_time));
+        const iso = clinicLocalIsoDate(new Date(row.start_time));
         const [y, m] = iso.split("-").map(Number);
         if (y !== visibleYear || m !== visibleMonth0 + 1) continue; // discard padding-day rows
         if (!map.has(iso)) map.set(iso, []);
@@ -239,7 +268,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
     return () => {
       cancelled = true;
     };
-  }, [serviceId, visibleYear, visibleMonth0]);
+  }, [serviceId, visibleYear, visibleMonth0, minHoursAdvance]);
 
   useEffect(() => {
     if (!pendingFocus) return;
@@ -362,11 +391,12 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
   );
 
   const handlePickTime = (row: SlotRow) => {
-    const displayDate = tijuanaAsLocalDate(new Date(row.start_time));
-    const displayTime = tijuanaTimeLabel(new Date(row.start_time));
+    const displayDate = clinicLocalAsBrowserDate(new Date(row.start_time));
+    const displayTime = clinicLocalTimeLabel(new Date(row.start_time));
     onSelectSlot({ id: row.id, startIso: row.start_time, displayDate, displayTime });
+    const spoken = clinicTimeDisplay(new Date(row.start_time), lang);
     setAnnounce(
-      lang === "es" ? `Hora seleccionada: ${displayTime}` : `Selected time: ${displayTime}`
+      lang === "es" ? `Hora seleccionada: ${spoken}` : `Selected time: ${spoken}`
     );
   };
 
@@ -382,7 +412,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
       evening: [],
     };
     for (const row of selectedDaySlots) {
-      groups[partOfDay(tijuanaTimeLabel(new Date(row.start_time)))].push(row);
+      groups[partOfDay(clinicLocalTimeLabel(new Date(row.start_time)))].push(row);
     }
     return groups;
   }, [selectedDaySlots]);
@@ -398,7 +428,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
           onClick={() => goToMonth(addMonths(visibleYear, visibleMonth0, -1).year, addMonths(visibleYear, visibleMonth0, -1).month0, 1)}
           disabled={!canGoPrev}
           aria-label={lang === "es" ? "Mes anterior" : "Previous month"}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text)] transition-colors hover:bg-[var(--color-background-soft)] disabled:opacity-25 disabled:hover:bg-transparent"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text)] transition-colors hover:bg-[var(--color-background-soft)] disabled:opacity-25 disabled:hover:bg-transparent"
         >
           <ChevronLeft size={16} strokeWidth={1.5} />
         </button>
@@ -410,7 +440,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
           onClick={() => goToMonth(nextMonth.year, nextMonth.month0, 1)}
           disabled={!canGoNext}
           aria-label={lang === "es" ? "Mes siguiente" : "Next month"}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text)] transition-colors hover:bg-[var(--color-background-soft)] disabled:opacity-25 disabled:hover:bg-transparent"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text)] transition-colors hover:bg-[var(--color-background-soft)] disabled:opacity-25 disabled:hover:bg-transparent"
         >
           <ChevronRight size={16} strokeWidth={1.5} />
         </button>
@@ -473,6 +503,13 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
 
       {/* ── Times for the selected day ───────────────────────────────── */}
       <div className="mt-5">
+        {!isLoading && selectedDaySlots.length > 0 && (
+          <p className="mb-3 text-xs text-[var(--color-text-muted)]">
+            {lang === "es"
+              ? "Horario de Tecate (hora del Pacífico, igual que San Diego)."
+              : "Times are Tecate time (Pacific Time, same as San Diego)."}
+          </p>
+        )}
         {isLoading ? (
           <div className="flex flex-wrap gap-2">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -499,6 +536,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
                         <TimeButton
                           key={row.id}
                           row={row}
+                          lang={lang}
                           selected={selectedSlotId === row.id}
                           onPick={handlePickTime}
                         />
@@ -511,7 +549,7 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
         ) : (
           <div className="flex flex-wrap gap-2">
             {selectedDaySlots.map((row) => (
-              <TimeButton key={row.id} row={row} selected={selectedSlotId === row.id} onPick={handlePickTime} />
+              <TimeButton key={row.id} row={row} lang={lang} selected={selectedSlotId === row.id} onPick={handlePickTime} />
             ))}
           </div>
         )}
@@ -527,14 +565,16 @@ export function BookingCalendar({ serviceId, selectedSlotId, onSelectSlot }: Boo
 
 function TimeButton({
   row,
+  lang,
   selected,
   onPick,
 }: {
   row: SlotRow;
+  lang: "es" | "en";
   selected: boolean;
   onPick: (row: SlotRow) => void;
 }) {
-  const label = tijuanaTimeLabel(new Date(row.start_time));
+  const label = clinicTimeDisplay(new Date(row.start_time), lang);
   return (
     <button
       type="button"

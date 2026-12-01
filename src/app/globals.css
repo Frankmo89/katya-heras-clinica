@@ -18,6 +18,10 @@
   --color-surface-pink: #F7D9DA;
   --color-surface-blue: #E1F5FE;
 
+  /* WhatsApp (dark brand green: 7.7:1 with white text; #25D366 is 2:1) */
+  --color-whatsapp: #075E54;
+  --color-whatsapp-hover: #064C44;
+
   /* Shadows */
   --shadow-xs: 0 1px 2px rgba(30, 41, 59, 0.04);
   --shadow-sm: 0 4px 16px rgba(30, 41, 59, 0.05);

@@ -40,9 +40,21 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && request.nextUrl.pathname !== "/admin/login") {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/admin/login";
+  if (request.nextUrl.pathname === "/admin/login") {
+    return response;
+  }
+
+  const loginUrl = request.nextUrl.clone();
+  loginUrl.pathname = "/admin/login";
+
+  if (!user) {
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Signed in is not enough: the account must be on the staff allowlist
+  // (public.staff_users, see 0041_security_lockdown.sql). Same rule as RLS.
+  const { data: isStaff, error: staffError } = await supabase.rpc("is_clinic_admin");
+  if (staffError || isStaff !== true) {
     return NextResponse.redirect(loginUrl);
   }
 
